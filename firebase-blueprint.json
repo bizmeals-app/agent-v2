@@ -1,0 +1,585 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator account marker for RBAC enforcement.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "grantedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Employee, freelancer, part-timer, field worker, or manager profile.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^[+]?[0-9\\s\\-()]{7,24}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "hr_manager",
+            "ops_manager",
+            "marketing_manager",
+            "employee",
+            "freelancer",
+            "field_staff"
+          ]
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "engagementType": {
+          "type": "string",
+          "enum": ["full_time", "part_time", "freelancer", "field_contractor"]
+        },
+        "skills": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "rateLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "linkedinOrPortfolio": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "onboarding", "paused"]
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "email",
+        "whatsappPhone",
+        "role",
+        "department",
+        "engagementType",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnboardingInvite": {
+      "title": "OnboardingInvite",
+      "description": "Shareable candidate onboarding link that provisions a team account upon submission.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["employee", "freelancer", "field_staff", "marketing_manager", "ops_manager", "hr_manager"]
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "engagementType": {
+          "type": "string",
+          "enum": ["full_time", "part_time", "freelancer", "field_contractor"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "redeemed", "revoked"]
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "candidateName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "candidateEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "redeemedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "token",
+        "role",
+        "department",
+        "engagementType",
+        "status",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Active or newly introduced business project with attached field work SOP steps.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "clientName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["client_delivery", "field_operations", "marketing_launch", "internal_product"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planning", "active", "in_review", "completed"]
+        },
+        "leadName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "budget": {
+          "type": "number"
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignedUserIds": {
+          "type": "array",
+          "description": "Bounded list (max 25) of assigned member UIDs."
+        },
+        "sopSteps": {
+          "type": "array",
+          "description": "Bounded list (max 30) of SOP step objects."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "clientName",
+        "category",
+        "status",
+        "leadName",
+        "budget",
+        "deadline",
+        "description",
+        "ownerId",
+        "assignedUserIds",
+        "sopSteps",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyTask": {
+      "title": "DailyTask",
+      "description": "Daily operational work item assigned to an employee, freelancer, or field worker.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 180
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "assigneeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigneeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "assigneePhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "urgent"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["assigned", "in_progress", "submitted", "completed"]
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "workNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "guidance": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "guidanceUrl": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "completionNotes": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "deliverableUrl": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "completedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "followupCount": {
+          "type": "number"
+        },
+        "whatsappSentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "projectId",
+        "projectName",
+        "assigneeId",
+        "assigneeName",
+        "assigneePhone",
+        "priority",
+        "status",
+        "dueDate",
+        "workNotes",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LinkedInClient": {
+      "title": "LinkedInClient",
+      "description": "LinkedIn prospect or active client account tracked in the ERP CRM.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "company": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["outreach", "qualified", "proposal", "active_client", "retainer"]
+        },
+        "monthlyValue": {
+          "type": "number"
+        },
+        "nextFollowUp": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "company",
+        "linkedinUrl",
+        "whatsappPhone",
+        "email",
+        "stage",
+        "monthlyValue",
+        "nextFollowUp",
+        "notes",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketingCampaign": {
+      "title": "MarketingCampaign",
+      "description": "Marketing initiative tracked alongside LinkedIn client acquisition.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["linkedin_outreach", "paid_ads", "content_seo", "whatsapp_broadcast", "referral"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planned", "active", "paused", "completed"]
+        },
+        "budget": {
+          "type": "number"
+        },
+        "leadsGenerated": {
+          "type": "number"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "channel",
+        "status",
+        "budget",
+        "leadsGenerated",
+        "ownerName",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSettings": {
+      "title": "WorkspaceSettings",
+      "description": "Customizable business identity, currency, focused/full workspace mode, visible modules, WhatsApp templates, and reusable work templates.",
+      "type": "object",
+      "properties": {
+        "businessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["USD", "INR", "EUR", "GBP", "AED"]
+        },
+        "adminWhatsappPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^[+]?[0-9\\s\\-()]{7,24}$"
+        },
+        "workspaceMode": {
+          "type": "string",
+          "enum": ["focused", "full"]
+        },
+        "visibleModules": {
+          "type": "array",
+          "description": "Bounded list (max 10) of enabled module IDs."
+        },
+        "whatsappGreeting": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "whatsappFooter": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "workTemplates": {
+          "type": "array",
+          "description": "Bounded list (max 20) of reusable client work & guidance templates."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "businessName",
+        "currencyCode",
+        "adminWhatsappPhone",
+        "workspaceMode",
+        "visibleModules",
+        "whatsappGreeting",
+        "whatsappFooter",
+        "workTemplates",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin account markers."
+    },
+    "/teamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Employees, freelancers, part-timers, field workers, and managers."
+    },
+    "/onboardingInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/OnboardingInvite" },
+      "description": "Candidate onboarding invite tokens and redemption records."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Projects and field SOP workflows."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DailyTask" },
+      "description": "Daily work assignments and WhatsApp dispatch status."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/LinkedInClient" },
+      "description": "LinkedIn clients and commercial pipeline records."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/MarketingCampaign" },
+      "description": "Marketing campaigns and lead tracking."
+    },
+    "/workspaceSettings/{settingsId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Workspace branding, currency, module visibility, WhatsApp templates, and reusable work templates."
+    }
+  }
+}

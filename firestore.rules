@@ -1,0 +1,427 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'bizmeals@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPhone(val) {
+      return val is string && val.size() >= 7 && val.size() <= 24 && val.matches('^[+]?[0-9\\s\\-()]{7,24}$');
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'grantedAt']) &&
+        data.keys().hasOnly(['email', 'grantedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'email', 'whatsappPhone', 'role',
+          'department', 'engagementType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'email', 'whatsappPhone', 'role',
+          'department', 'engagementType', 'skills', 'rateLabel',
+          'linkedinOrPortfolio', 'status', 'inviteId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isValidPhone(data.whatsappPhone) &&
+        data.role in ['admin', 'hr_manager', 'ops_manager', 'marketing_manager', 'employee', 'freelancer', 'field_staff'] &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.engagementType in ['full_time', 'part_time', 'freelancer', 'field_contractor'] &&
+        isValidOptionalString(data, 'skills', 300) &&
+        isValidOptionalString(data, 'rateLabel', 60) &&
+        isValidOptionalString(data, 'linkedinOrPortfolio', 260) &&
+        data.status in ['active', 'onboarding', 'paused'] &&
+        (!('inviteId' in data) || isValidId(data.inviteId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOnboardingInvite(data) {
+      return data.keys().hasAll([
+          'token', 'role', 'department', 'engagementType',
+          'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token', 'role', 'department', 'engagementType', 'status',
+          'createdBy', 'candidateName', 'candidateEmail', 'redeemedByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.token is string && data.token.size() >= 6 && data.token.size() <= 64 && data.token.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.role in ['employee', 'freelancer', 'field_staff', 'marketing_manager', 'ops_manager', 'hr_manager'] &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.engagementType in ['full_time', 'part_time', 'freelancer', 'field_contractor'] &&
+        data.status in ['open', 'redeemed', 'revoked'] &&
+        isValidId(data.createdBy) &&
+        isValidOptionalString(data, 'candidateName', 120) &&
+        isValidOptionalString(data, 'candidateEmail', 160) &&
+        isValidOptionalString(data, 'redeemedByUid', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'name', 'clientName', 'category', 'status', 'leadName',
+          'budget', 'deadline', 'description', 'ownerId',
+          'assignedUserIds', 'sopSteps', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'clientName', 'category', 'status', 'leadName',
+          'budget', 'deadline', 'description', 'ownerId',
+          'assignedUserIds', 'sopSteps', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.category in ['client_delivery', 'field_operations', 'marketing_launch', 'internal_product'] &&
+        data.status in ['planning', 'active', 'in_review', 'completed'] &&
+        data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 120 &&
+        data.budget is number && data.budget >= 0 && data.budget <= 100000000 &&
+        data.deadline is string && data.deadline.size() <= 32 &&
+        data.description is string && data.description.size() <= 1200 &&
+        isValidId(data.ownerId) &&
+        data.assignedUserIds is list && data.assignedUserIds.size() <= 25 &&
+        (data.assignedUserIds.size() == 0 || data.assignedUserIds[0] is string) &&
+        data.sopSteps is list && data.sopSteps.size() <= 30 &&
+        (data.sopSteps.size() == 0 || data.sopSteps[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'title', 'projectId', 'projectName', 'assigneeId', 'assigneeName',
+          'assigneePhone', 'priority', 'status', 'dueDate', 'workNotes',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'projectId', 'projectName', 'assigneeId', 'assigneeName',
+          'assigneePhone', 'priority', 'status', 'dueDate', 'workNotes',
+          'guidance', 'guidanceUrl', 'completionNotes', 'deliverableUrl',
+          'completedBy', 'completedAt', 'followupCount',
+          'whatsappSentAt', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 180 &&
+        isValidId(data.projectId) &&
+        data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 140 &&
+        isValidId(data.assigneeId) &&
+        data.assigneeName is string && data.assigneeName.size() >= 1 && data.assigneeName.size() <= 120 &&
+        data.assigneePhone is string && data.assigneePhone.size() <= 24 &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.status in ['assigned', 'in_progress', 'submitted', 'completed'] &&
+        data.dueDate is string && data.dueDate.size() <= 32 &&
+        data.workNotes is string && data.workNotes.size() <= 1000 &&
+        isValidOptionalString(data, 'guidance', 1200) &&
+        isValidOptionalString(data, 'guidanceUrl', 260) &&
+        isValidOptionalString(data, 'completionNotes', 1200) &&
+        isValidOptionalString(data, 'deliverableUrl', 260) &&
+        isValidOptionalString(data, 'completedBy', 120) &&
+        isValidOptionalString(data, 'completedAt', 40) &&
+        (!('followupCount' in data) || (data.followupCount is number && data.followupCount >= 0 && data.followupCount <= 500)) &&
+        isValidOptionalString(data, 'whatsappSentAt', 40) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'name', 'company', 'linkedinUrl', 'whatsappPhone', 'email',
+          'stage', 'monthlyValue', 'nextFollowUp', 'notes', 'ownerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'company', 'linkedinUrl', 'whatsappPhone', 'email',
+          'stage', 'monthlyValue', 'nextFollowUp', 'notes', 'ownerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.company is string && data.company.size() >= 1 && data.company.size() <= 120 &&
+        data.linkedinUrl is string && data.linkedinUrl.size() <= 260 &&
+        data.whatsappPhone is string && data.whatsappPhone.size() <= 24 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.stage in ['outreach', 'qualified', 'proposal', 'active_client', 'retainer'] &&
+        data.monthlyValue is number && data.monthlyValue >= 0 && data.monthlyValue <= 100000000 &&
+        data.nextFollowUp is string && data.nextFollowUp.size() <= 32 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCampaign(data) {
+      return data.keys().hasAll([
+          'name', 'channel', 'status', 'budget', 'leadsGenerated',
+          'ownerName', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'channel', 'status', 'budget', 'leadsGenerated',
+          'ownerName', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        data.channel in ['linkedin_outreach', 'paid_ads', 'content_seo', 'whatsapp_broadcast', 'referral'] &&
+        data.status in ['planned', 'active', 'paused', 'completed'] &&
+        data.budget is number && data.budget >= 0 && data.budget <= 100000000 &&
+        data.leadsGenerated is number && data.leadsGenerated >= 0 && data.leadsGenerated <= 10000000 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSettings(data) {
+      return data.keys().hasAll([
+          'businessName', 'currencyCode', 'adminWhatsappPhone', 'workspaceMode',
+          'visibleModules', 'whatsappGreeting', 'whatsappFooter', 'workTemplates',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'businessName', 'currencyCode', 'adminWhatsappPhone', 'workspaceMode',
+          'visibleModules', 'whatsappGreeting', 'whatsappFooter', 'workTemplates',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 80 &&
+        data.currencyCode in ['USD', 'INR', 'EUR', 'GBP', 'AED'] &&
+        isValidPhone(data.adminWhatsappPhone) &&
+        data.workspaceMode in ['focused', 'full'] &&
+        data.visibleModules is list && data.visibleModules.size() <= 10 &&
+        (data.visibleModules.size() == 0 || data.visibleModules[0] is string) &&
+        data.whatsappGreeting is string && data.whatsappGreeting.size() <= 180 &&
+        data.whatsappFooter is string && data.whatsappFooter.size() <= 240 &&
+        data.workTemplates is list && data.workTemplates.size() <= 20 &&
+        (data.workTemplates.size() == 0 || data.workTemplates[0] is map) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection 1: Admins ---
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminRecord(incoming()) && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    // --- Collection 2: Team Members (PII Isolated + Atomic Invite Redemption) ---
+    match /teamMembers/{memberId} {
+      allow get: if isVerified() && isValidId(memberId) && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(memberId) && isValidTeamMember(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            memberId == request.auth.uid &&
+            incoming().userId == request.auth.uid &&
+            incoming().role in ['employee', 'freelancer', 'field_staff'] &&
+            incoming().status == 'active' &&
+            'inviteId' in incoming() &&
+            exists(/databases/$(database)/documents/onboardingInvites/$(incoming().inviteId)) &&
+            get(/databases/$(database)/documents/onboardingInvites/$(incoming().inviteId)).data.status == 'open' &&
+            get(/databases/$(database)/documents/onboardingInvites/$(incoming().inviteId)).data.role == incoming().role &&
+            getAfter(/databases/$(database)/documents/onboardingInvites/$(incoming().inviteId)).data.status == 'redeemed' &&
+            getAfter(/databases/$(database)/documents/onboardingInvites/$(incoming().inviteId)).data.redeemedByUid == request.auth.uid
+          )
+        );
+      allow update: if isVerified() && isValidId(memberId) && isValidTeamMember(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().userId == existing().userId &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'email', 'whatsappPhone', 'role', 'department',
+            'engagementType', 'skills', 'rateLabel', 'linkedinOrPortfolio',
+            'status', 'updatedAt'
+          ])) ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'whatsappPhone', 'skills', 'linkedinOrPortfolio', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    // --- Collection 3: Onboarding Invites ---
+    match /onboardingInvites/{inviteId} {
+      allow get: if isVerified() && isValidId(inviteId) && (isAdmin() || existing().status == 'open' || existing().redeemedByUid == request.auth.uid);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(inviteId) && isValidOnboardingInvite(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(inviteId) && isValidOnboardingInvite(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().token == existing().token &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'role', 'department', 'engagementType', 'status',
+            'candidateName', 'candidateEmail', 'updatedAt'
+          ])) ||
+          (
+            existing().status == 'open' &&
+            incoming().status == 'redeemed' &&
+            incoming().redeemedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'candidateName', 'candidateEmail', 'redeemedByUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    // --- Collection 4: Projects & Field SOPs ---
+    match /projects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && (isAdmin() || request.auth.uid in existing().assignedUserIds);
+      allow list: if isVerified() && (isAdmin() || request.auth.uid in resource.data.assignedUserIds);
+      allow create: if isAdmin() && isValidId(projectId) && isValidProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(projectId) && isValidProject(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'clientName', 'category', 'status', 'leadName',
+            'budget', 'deadline', 'description', 'assignedUserIds',
+            'sopSteps', 'updatedAt'
+          ])) ||
+          (
+            request.auth.uid in existing().assignedUserIds &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['sopSteps', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    // --- Collection 5: Daily Tasks ---
+    match /tasks/{taskId} {
+      allow get: if isVerified() && isValidId(taskId) && (isAdmin() || existing().assigneeId == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.assigneeId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(taskId) && isValidTask(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/projects/$(incoming().projectId));
+      allow update: if isVerified() && isValidId(taskId) && isValidTask(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'projectName', 'assigneeId', 'assigneeName', 'assigneePhone',
+            'priority', 'status', 'dueDate', 'workNotes', 'guidance', 'guidanceUrl',
+            'completionNotes', 'deliverableUrl', 'completedBy', 'completedAt',
+            'followupCount', 'whatsappSentAt', 'updatedAt'
+          ])) ||
+          (
+            existing().assigneeId == request.auth.uid &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'workNotes', 'completionNotes', 'deliverableUrl',
+              'completedBy', 'completedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(taskId);
+    }
+
+    // --- Collection 6: LinkedIn Clients CRM (Admin-Only PII & Pipeline) ---
+    match /clients/{clientId} {
+      allow get: if isAdmin() && isValidId(clientId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(clientId) && isValidClient(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(clientId) && isValidClient(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'company', 'linkedinUrl', 'whatsappPhone', 'email',
+          'stage', 'monthlyValue', 'nextFollowUp', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(clientId);
+    }
+
+    // --- Collection 7: Marketing Campaigns (Admin-Only) ---
+    match /campaigns/{campaignId} {
+      allow get: if isAdmin() && isValidId(campaignId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(campaignId) && isValidCampaign(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(campaignId) && isValidCampaign(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'channel', 'status', 'budget', 'leadsGenerated', 'ownerName', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // --- Collection 8: Workspace Customization Settings ---
+    match /workspaceSettings/{settingsId} {
+      allow get: if isVerified() && isValidId(settingsId) && (isAdmin() || settingsId == 'default');
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingsId) && isValidWorkspaceSettings(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingsId) && isValidWorkspaceSettings(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'currencyCode', 'adminWhatsappPhone', 'workspaceMode',
+          'visibleModules', 'whatsappGreeting', 'whatsappFooter', 'workTemplates', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

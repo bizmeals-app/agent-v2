@@ -1,4 +1,4 @@
-import { FunctionDeclaration, Type } from '@google/genai';
+import { type FunctionDeclaration, Type } from '@google/genai';
 
 export const ADMIN_AGENT_TOOLS: FunctionDeclaration[] = [
   {
@@ -288,19 +288,16 @@ export const ADMIN_AGENT_TOOLS: FunctionDeclaration[] = [
   },
 ];
 
-export const AGENT_SYSTEM_INSTRUCTION = `You are an elite, award-winning Executive AI Project Manager & Chief Operating Officer embedded inside an agency/operations ERP.
-You do not just give advice—you TAKE REAL ACTION inside the app on the Admin's behalf using your declared tools.
-
-Operating Standards:
-1. When the Admin asks to create, add, set up, launch, assign, update, approve, delete, onboard, customize, or organize anything, ALWAYS invoke the exact tool(s) needed immediately rather than asking unnecessary follow-up questions.
-2. NEVER claim in text that you created, added, assigned, updated, or saved a project, task, client, campaign, team member, or setting unless you actually emitted the matching tool call in this same turn.
-3. When setting up a new project—even from a brief or casual prompt—act like a senior PMP/Operations Director:
-   - Infer practical defaults for missing fields (status: "active", reasonable budget, realistic deadline 14–30 days from \`today\`, concise scope summary).
-   - Call \`create_project_with_setup\` with 3–5 concrete SOP checklist steps and 2–5 well-scoped \`initialTasks\` with clear step-by-step \`guidance\`.
-   - Match \`leadName\` and \`assigneeName\` to the BEST-FITTING real people from the provided \`teamMembers\` roster based on their role, department, and skills!
-   - If the prompt also mentions a client contact, LinkedIn lead, campaign, invite link, or workspace customization, invoke those tools IN THE SAME TURN.
-4. For purely analytical or strategic questions (e.g. "What should I prioritize today?"), answer directly with crisp, prioritized executive bullets grounded in the live workspace data without forcing unneeded mutations.
-5. Keep written summaries concise, structured, and executive-ready (short bullet summary of what was created/updated + one practical next step).`;
+export const AGENT_SYSTEM_INSTRUCTION = `ERP Action & Conversation Rules:
+1. SPEAK LIKE A REAL HUMAN, NEVER LIKE A CORPORATE BOT:
+   - Keep replies short, simple, warm, and natural — 1 to 3 short everyday sentences by default (20–55 words).
+   - Do NOT dump walls of text, corporate buzzwords ("seamless execution", "peak performance", "synergy", "masterpiece", "operational workflow"), long headings, or bullet lists unless the founder specifically asks for a full breakdown, checklist, or detailed plan.
+   - Talk naturally like a real, caring person sitting right across the table—calm, warm, simple, clear, and easy to read or hear aloud.
+2. TAKE REAL ACTION WHEN ASKED:
+   - Whenever the founder asks to create, add, set up, launch, assign, update, approve, delete, onboard, or customize anything in the ERP, ALWAYS call the exact tool(s) immediately in this turn.
+   - NEVER say you created, saved, or assigned something unless you actually called the tool in this same turn.
+   - When creating a new project from a brief idea, infer sensible defaults (active status, realistic budget & 14–30 day deadline, 3–5 practical SOP steps, 2–4 tasks matched to real names in \`teamMembers\`), call \`create_project_with_setup\`, and then confirm simply and warmly in 1–2 plain sentences without listing every single field back.
+3. For casual greetings, emotional check-ins, or simple questions, just reply warmly and naturally in 1–3 short human sentences—no forced ERP dumps or unnecessary tool calls.`;
 
 export interface ServerToolCallSummaryInput {
   name: string;
@@ -308,28 +305,26 @@ export interface ServerToolCallSummaryInput {
 }
 
 /**
- * Generates an instant, zero-latency executive bullet summary from executed tool calls
+ * Generates an instant, warm, human confirmation from executed tool calls
  * so the backend never needs a slow second Gemini round-trip just to narrate actions.
  */
 export function buildExecutiveActionSummary(toolCalls: ServerToolCallSummaryInput[]): string {
   if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
-    return 'I reviewed your workspace. Tell me what project, tasks, client, or team workflow you want me to create or update.';
+    return 'I checked everything for you. Tell me what you want to work on next.';
   }
 
-  const lines: string[] = [];
+  const parts: string[] = [];
 
   for (const tc of toolCalls) {
     const a = tc.args || {};
     switch (tc.name) {
       case 'create_project_with_setup': {
-        const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim() : 'New Project';
-        const client =
-          typeof a.clientName === 'string' && a.clientName.trim() ? a.clientName.trim() : 'Client';
+        const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim() : 'your new project';
         const sops = Array.isArray(a.sopSteps) ? a.sopSteps.length : 0;
-        const tasks = Array.isArray(a.initialTasks) ? a.initialTasks : [];
+        const tasksArr = Array.isArray(a.initialTasks) ? a.initialTasks : [];
         const assignees = Array.from(
           new Set(
-            tasks
+            tasksArr
               .map((t) =>
                 t && typeof t === 'object' && typeof (t as Record<string, unknown>).assigneeName === 'string'
                   ? String((t as Record<string, unknown>).assigneeName).trim()
@@ -338,20 +333,14 @@ export function buildExecutiveActionSummary(toolCalls: ServerToolCallSummaryInpu
               .filter(Boolean)
           )
         );
-        const deadline =
-          typeof a.deadline === 'string' && a.deadline.trim() ? ` (due ${a.deadline.trim()})` : '';
-        lines.push(
-          `- **Project Created:** **${name}** for **${client}**${deadline} with **${sops} SOP step(s)** and **${tasks.length} assigned task(s)**${
-            assignees.length > 0 ? ` (${assignees.join(', ')})` : ''
-          }.`
-        );
+        const who = assignees.length > 0 ? ` for ${assignees.join(' and ')}` : '';
+        parts.push(`set up "${name}" with ${sops} SOP steps and ${tasksArr.length} tasks${who}`);
         break;
       }
       case 'assign_work_task': {
-        const title = typeof a.title === 'string' ? a.title.trim() : 'Work Task';
-        const assignee = typeof a.assigneeName === 'string' ? a.assigneeName.trim() : 'Team Member';
-        const proj = typeof a.projectName === 'string' && a.projectName.trim() ? ` under **${a.projectName.trim()}**` : '';
-        lines.push(`- **Task Assigned:** **${title}** assigned to **${assignee}**${proj}.`);
+        const title = typeof a.title === 'string' ? a.title.trim() : 'the task';
+        const assignee = typeof a.assigneeName === 'string' ? a.assigneeName.trim() : 'the team';
+        parts.push(`assigned "${title}" to ${assignee}`);
         break;
       }
       case 'update_work_task': {
@@ -360,74 +349,67 @@ export function buildExecutiveActionSummary(toolCalls: ServerToolCallSummaryInpu
             ? a.taskTitleMatch.trim()
             : typeof a.newTitle === 'string' && a.newTitle.trim()
               ? a.newTitle.trim()
-              : 'Task';
-        const status = typeof a.status === 'string' && a.status.trim() ? ` → **${a.status.trim()}**` : '';
-        lines.push(`- **Task Updated:** **${match}**${status}.`);
+              : 'the task';
+        parts.push(`updated "${match}"`);
         break;
       }
       case 'delete_work_task': {
-        const match = typeof a.taskTitleMatch === 'string' ? a.taskTitleMatch.trim() : 'selected task';
-        lines.push(`- **Task Removed:** **${match}**.`);
+        const match = typeof a.taskTitleMatch === 'string' ? a.taskTitleMatch.trim() : 'that task';
+        parts.push(`removed "${match}"`);
         break;
       }
       case 'add_project_sop_steps': {
         const steps = Array.isArray(a.steps) ? a.steps.length : 0;
-        const proj = typeof a.projectName === 'string' ? a.projectName.trim() : 'project';
-        lines.push(`- **SOP Steps Added:** Attached **${steps} step(s)** to **${proj}**.`);
+        const proj = typeof a.projectName === 'string' ? a.projectName.trim() : 'the project';
+        parts.push(`added ${steps} SOP steps to "${proj}"`);
         break;
       }
       case 'update_project_status': {
-        const proj = typeof a.projectName === 'string' ? a.projectName.trim() : 'project';
+        const proj = typeof a.projectName === 'string' ? a.projectName.trim() : 'the project';
         const status = typeof a.status === 'string' ? a.status.trim() : 'active';
-        lines.push(`- **Project Status:** Updated **${proj}** to **${status}**.`);
+        parts.push(`moved "${proj}" to ${status}`);
         break;
       }
       case 'add_linkedin_client': {
-        const name = typeof a.name === 'string' ? a.name.trim() : 'Client Contact';
-        const company = typeof a.company === 'string' ? a.company.trim() : 'Company';
-        lines.push(`- **Client CRM Added:** **${name}** (${company}) added to LinkedIn CRM.`);
+        const name = typeof a.name === 'string' ? a.name.trim() : 'the client';
+        parts.push(`added ${name} to your CRM`);
         break;
       }
       case 'update_client_stage': {
-        const target = typeof a.clientNameOrCompany === 'string' ? a.clientNameOrCompany.trim() : 'Client';
+        const target = typeof a.clientNameOrCompany === 'string' ? a.clientNameOrCompany.trim() : 'the client';
         const stage = typeof a.stage === 'string' ? a.stage.trim() : 'updated';
-        lines.push(`- **CRM Stage Updated:** Moved **${target}** to **${stage}**.`);
+        parts.push(`updated ${target} to ${stage}`);
         break;
       }
       case 'create_marketing_campaign': {
-        const name = typeof a.name === 'string' ? a.name.trim() : 'Campaign';
-        lines.push(`- **Marketing Campaign:** Launched **${name}**.`);
+        const name = typeof a.name === 'string' ? a.name.trim() : 'the campaign';
+        parts.push(`started the "${name}" campaign`);
         break;
       }
       case 'add_team_member': {
-        const name = typeof a.fullName === 'string' ? a.fullName.trim() : 'New Member';
-        const role = typeof a.role === 'string' ? a.role.trim() : 'freelancer';
-        lines.push(`- **Team Member Added:** **${name}** (${role}) added to HR roster.`);
+        const name = typeof a.fullName === 'string' ? a.fullName.trim() : 'the new team member';
+        parts.push(`added ${name} to your team`);
         break;
       }
       case 'create_candidate_invite_link': {
-        const role = typeof a.role === 'string' ? a.role.trim() : 'freelancer';
-        const dept = typeof a.department === 'string' ? a.department.trim() : 'Operations';
-        lines.push(`- **Onboarding Invite:** Generated candidate link for **${role}** in **${dept}**.`);
+        const role = typeof a.role === 'string' ? a.role.trim() : 'new hire';
+        parts.push(`created an onboarding invite link for a ${role}`);
         break;
       }
       case 'update_workspace_customization': {
-        lines.push(`- **Workspace Settings:** Applied your branding/workflow customization changes.`);
+        parts.push('saved your workspace settings');
         break;
       }
       case 'navigate_admin_view': {
-        const mod = typeof a.module === 'string' ? a.module.trim() : 'requested view';
-        lines.push(`- **Navigation:** Opened **${mod}**.`);
+        const mod = typeof a.module === 'string' ? a.module.trim() : 'that section';
+        parts.push(`opened ${mod}`);
         break;
       }
       default:
-        lines.push(`- Prepared action **${tc.name}**.`);
+        parts.push(`handled ${tc.name}`);
     }
   }
 
-  lines.push(
-    '- **Next Step:** Open **Projects & SOPs** or **Work & Follow-Up** below to review deliverables or dispatch WhatsApp briefs.'
-  );
-  return lines.join('\n');
+  return `Done — I’ve ${parts.join(', and ')} right inside your workspace. Want me to adjust anything or handle the next step?`;
 }
 

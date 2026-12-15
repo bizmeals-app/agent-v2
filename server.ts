@@ -2,7 +2,13 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { Content, GenerateContentParameters, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  type Content,
+  type GenerateContentParameters,
+  GoogleGenAI,
+  ThinkingLevel,
+  Type,
+} from '@google/genai';
 import {
   ADMIN_AGENT_TOOLS,
   AGENT_SYSTEM_INSTRUCTION,
@@ -418,7 +424,7 @@ async function startServer() {
           : 'Nitya';
 
       const combinedSystemInstruction = safeOverlay
-        ? `${AGENT_SYSTEM_INSTRUCTION}\n\n${safeOverlay}`
+        ? `${safeOverlay}\n\n${AGENT_SYSTEM_INSTRUCTION}`
         : AGENT_SYSTEM_INSTRUCTION;
 
       const contents: Content[] = [];
@@ -436,7 +442,7 @@ async function startServer() {
         role: 'user',
         parts: [
           {
-            text: `LIVE WORKSPACE SNAPSHOT (use exact team member names, project names, task IDs, and client records from here):\n${safeContextJson}\n\nFOUNDER / ADMIN MESSAGE:\n${prompt.trim()}`,
+            text: `LIVE WORKSPACE SNAPSHOT (reference silently when needed—do not dump raw workspace metrics unless asked):\n${safeContextJson}\n\nFOUNDER MESSAGE:\n${prompt.trim()}`,
           },
         ],
       });
@@ -463,15 +469,15 @@ async function startServer() {
 
       let reply = (firstResponse.text ?? '').trim();
 
-      if (toolCalls.length > 0 && reply.length < 20) {
-        reply = `${safeAgentName} here — I have set this up cleanly for you right inside the ERP:\n\n${buildExecutiveActionSummary(toolCalls)}`;
+      if (toolCalls.length > 0 && reply.length < 12) {
+        reply = buildExecutiveActionSummary(toolCalls);
       }
 
       if (!reply) {
         reply =
           toolCalls.length > 0
-            ? `${safeAgentName} here — everything is recorded and ready:\n\n${buildExecutiveActionSummary(toolCalls)}`
-            : `I reviewed your workspace carefully. Tell me what project, sub-project, task, client, or SOP you want me to handle next.`;
+            ? buildExecutiveActionSummary(toolCalls)
+            : `I'm right here with you. Tell me what's on your mind and we'll take it one step at a time.`;
       }
 
       return res.json({

@@ -420,7 +420,15 @@ export function AiProjectManagerPanel({
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ audioBase64, mimeType }),
             });
-            const data = (await res.json()) as { transcript?: string; error?: string };
+            const rawBody = await res.text();
+            let data: { transcript?: string; error?: string } = {};
+            try {
+              data = JSON.parse(rawBody) as { transcript?: string; error?: string };
+            } catch {
+              throw new Error(
+                'Voice transcription backend (/api/ai/transcribe) is not reachable on this host. Ensure the Node server is running with GEMINI_API_KEY.'
+              );
+            }
             if (!res.ok) {
               throw new Error(data.error || `Voice transcription failed (${res.status})`);
             }

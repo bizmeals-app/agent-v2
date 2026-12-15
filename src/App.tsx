@@ -1398,11 +1398,15 @@ function OpsPulseApp() {
           speakerName: prof.name,
         }),
       });
-      const data = (await res.json()) as {
-        audioBase64?: string;
-        mimeType?: string;
-        error?: string;
-      };
+      const rawBody = await res.text();
+      let data: { audioBase64?: string; mimeType?: string; error?: string } = {};
+      try {
+        data = JSON.parse(rawBody) as { audioBase64?: string; mimeType?: string; error?: string };
+      } catch {
+        throw new Error(
+          'AI backend (/api/ai/tts) is not reachable on this host. Run the Node server (npm start) with GEMINI_API_KEY configured.'
+        );
+      }
       if (!res.ok || !data.audioBase64) {
         throw new Error(data.error || `Voice synthesis failed (${res.status})`);
       }
@@ -1591,11 +1595,23 @@ function OpsPulseApp() {
           agentName: activeProf.name,
         }),
       });
-      const data = (await res.json()) as {
+      const rawBody = await res.text();
+      let data: {
         reply?: string;
         toolCalls?: RawAgentToolCall[];
         error?: string;
-      };
+      } = {};
+      try {
+        data = JSON.parse(rawBody) as {
+          reply?: string;
+          toolCalls?: RawAgentToolCall[];
+          error?: string;
+        };
+      } catch {
+        throw new Error(
+          'AI backend (/api/ai/agent) is not reachable on this live host. Deploy as a Node web service (npm run build && npm start) with GEMINI_API_KEY set in environment variables.'
+        );
+      }
       if (!res.ok) {
         throw new Error(data.error || `AI Project Manager request failed (${res.status})`);
       }

@@ -223,8 +223,8 @@ test('buildExecutiveActionSummary produces immediate executive summary from tool
   ]);
 
   assert.ok(text.includes('Royal Kitchen Marketing'));
-  assert.ok(text.includes('2 SOP step(s)'));
-  assert.ok(text.includes('2 assigned task(s)'));
+  assert.ok(text.includes('2 SOP steps'));
+  assert.ok(text.includes('2 tasks'));
   assert.ok(text.includes('Priya Nair'));
 });
 

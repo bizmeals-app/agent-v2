@@ -2,7 +2,9 @@ import { useEffect } from 'react';
 import { Bot, Columns2, PanelLeft, PanelRight, X } from 'lucide-react';
 import { AdminModule } from '../types';
 import { getAgentById } from '../utils/aiExecutiveTeam';
+import { resolveSpeakingAgentId } from '../utils/speakingAgent';
 import { AiProjectManagerPanel, SharedAiAgentController } from './AiProjectManagerPanel';
+import { AudioWaveIndicator } from './AudioWaveIndicator';
 
 export type SplitPaneSide = 'left' | 'right';
 export type SplitPaneWidth = 'compact' | 'balanced' | 'wide';
@@ -56,6 +58,14 @@ export function AiAgentDrawer({
     agent.executiveTeam.profiles,
     agent.executiveTeam.activeAgentId
   );
+  const speakingAgentId = resolveSpeakingAgentId(
+    agent.speakingMessageId,
+    agent.messages,
+    activeAgent.id
+  );
+  const speakingAgent = speakingAgentId
+    ? agent.executiveTeam.profiles.find((p) => p.id === speakingAgentId) || activeAgent
+    : null;
 
   return (
     <>
@@ -75,9 +85,17 @@ export function AiAgentDrawer({
           <div className="flex items-center gap-2 min-w-0">
             <Bot className="w-4 h-4 text-blue-700 shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-xs font-bold text-slate-900 truncate">
-                {activeAgent.name} · {activeAgent.shortRole}
-              </h2>
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-xs font-bold text-slate-900 truncate">
+                  {activeAgent.name} · {activeAgent.shortRole}
+                </h2>
+                {speakingAgent && (
+                  <AudioWaveIndicator
+                    size="sm"
+                    label={`${speakingAgent.name} is speaking`}
+                  />
+                )}
+              </div>
               <p className="text-[11px] text-slate-500 truncate">
                 Split View · Synced with {activeModuleLabel}
               </p>

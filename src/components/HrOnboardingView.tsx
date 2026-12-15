@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { EngagementType, OnboardingInviteItem, TeamMemberItem, UserRole } from '../types';
 import { formatRoleLabel, generateSafeId } from '../utils/erpLogic';
+import { buildFilterTransitionKey, getStaggerClass } from '../utils/motionHelpers';
 
 interface HrOnboardingViewProps {
   teamMembers: TeamMemberItem[];
@@ -284,8 +285,11 @@ export function HrOnboardingView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {invites.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-slate-50/80">
+                {invites.map((inv, idx) => (
+                  <tr
+                    key={inv.id}
+                    className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80`}
+                  >
                     <td className="py-2.5 px-4">
                       <span className="font-mono font-semibold text-slate-900">{inv.token}</span>
                       <span className="text-slate-500">
@@ -356,7 +360,7 @@ export function HrOnboardingView({
       {showManualAdd && (
         <form
           onSubmit={handleManualAdd}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="erp-card-enter bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           <h3 className="text-sm font-semibold text-slate-900">Add Team Member Manually</h3>
           {mError && (
@@ -462,9 +466,18 @@ export function HrOnboardingView({
                 <th className="py-2.5 px-5 text-right">Status &amp; Edit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredMembers.map((member) => (
-                <tr key={member.id} className="hover:bg-slate-50/80 transition-colors">
+            <tbody
+              key={buildFilterTransitionKey(
+                'hr-members',
+                filteredMembers.map((m) => m.id)
+              )}
+              className="divide-y divide-slate-100 text-sm"
+            >
+              {filteredMembers.map((member, idx) => (
+                <tr
+                  key={member.id}
+                  className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80 transition-colors`}
+                >
                   <td className="py-3 px-5">
                     <div className="font-medium text-slate-900">
                       {member.fullName}{' '}

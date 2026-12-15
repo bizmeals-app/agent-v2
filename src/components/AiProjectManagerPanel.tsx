@@ -35,6 +35,8 @@ import {
   parseUploadedInstructionFile,
 } from '../utils/aiExecutiveTeam';
 import { generateSafeId } from '../utils/erpLogic';
+import { resolveSpeakingAgentId } from '../utils/speakingAgent';
+import { AudioWaveIndicator } from './AudioWaveIndicator';
 
 export interface AgentChatMessage {
   id: string;
@@ -305,6 +307,7 @@ export function AiProjectManagerPanel({
 
   const activeAgent = getAgentById(executiveTeam.profiles, executiveTeam.activeAgentId);
   const activeDocsCount = getActiveDocsForAgent(executiveTeam.docs, activeAgent.id).length;
+  const speakingAgentId = resolveSpeakingAgentId(speakingMessageId, messages, activeAgent.id);
 
   const quickPrompts =
     compact && activeModule && MODULE_CONTEXT_PROMPTS[activeModule]
@@ -547,6 +550,7 @@ export function AiProjectManagerPanel({
         >
           {executiveTeam.profiles.map((p) => {
             const isSelected = p.id === activeAgent.id;
+            const isSpeakingTab = speakingAgentId === p.id;
             return (
               <button
                 key={p.id}
@@ -554,16 +558,25 @@ export function AiProjectManagerPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveAgent(p.id)}
-                className={`${compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'} font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 ${compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'} font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                   isSelected
                     ? 'bg-blue-700 text-white border-blue-700'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                {p.name}{' '}
-                <span className={isSelected ? 'text-blue-100' : 'text-slate-400'}>
-                  · {p.shortRole.split('·')[0].trim()}
+                <span>
+                  {p.name}{' '}
+                  <span className={isSelected ? 'text-blue-100' : 'text-slate-400'}>
+                    · {p.shortRole.split('·')[0].trim()}
+                  </span>
                 </span>
+                {isSpeakingTab && (
+                  <AudioWaveIndicator
+                    size="sm"
+                    tone={isSelected ? 'white' : 'blue'}
+                    label={`${p.name} is speaking`}
+                  />
+                )}
               </button>
             );
           })}
@@ -571,9 +584,17 @@ export function AiProjectManagerPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h3 className={`${compact ? 'text-sm' : 'text-base'} font-semibold text-slate-900`}>
-              {activeAgent.name} — {activeAgent.roleTitle}
-            </h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className={`${compact ? 'text-sm' : 'text-base'} font-semibold text-slate-900`}>
+                {activeAgent.name} — {activeAgent.roleTitle}
+              </h3>
+              {speakingAgentId === activeAgent.id && (
+                <AudioWaveIndicator
+                  size="sm"
+                  label={`${activeAgent.name} is speaking`}
+                />
+              )}
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Grounded in <span className="font-mono font-medium text-slate-700">{activeDocsCount}</span> active SOP/strategy doc(s) · Voice: <span className="font-mono text-slate-700">{activeAgent.voiceName}</span>
             </p>
@@ -754,12 +775,21 @@ export function AiProjectManagerPanel({
                   >
                     {msg.role === 'assistant' && (
                       <div className="mb-1.5 pb-1.5 border-b border-slate-200/70 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold text-blue-800">
-                          {msg.agentName || activeAgent.name}{' '}
-                          <span className="font-normal text-slate-500">
-                            · {msg.agentRole || activeAgent.roleTitle}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-blue-800 truncate">
+                            {msg.agentName || activeAgent.name}{' '}
+                            <span className="font-normal text-slate-500">
+                              · {msg.agentRole || activeAgent.roleTitle}
+                            </span>
                           </span>
-                        </span>
+                          {isSpeakingThis && (
+                            <AudioWaveIndicator
+                              size="sm"
+                              showLabel={!compact}
+                              label={`${msg.agentName || activeAgent.name} is speaking`}
+                            />
+                          )}
+                        </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
@@ -770,7 +800,11 @@ export function AiProjectManagerPanel({
                                 void speakMessage(msg.id, msg.text, msgProfile);
                               }
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:text-blue-800 bg-white border border-slate-200 rounded transition-colors"
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium border rounded transition-colors ${
+                              isSpeakingThis
+                                ? 'text-blue-800 bg-blue-50 border-blue-200 hover:bg-blue-100'
+                                : 'text-slate-600 hover:text-blue-800 bg-white border-slate-200'
+                            }`}
                           >
                             {isSpeakingThis ? (
                               <>

@@ -108,7 +108,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'name', 'clientName', 'category', 'status', 'leadName',
           'budget', 'deadline', 'description', 'ownerId',
-          'assignedUserIds', 'sopSteps', 'createdAt', 'updatedAt'
+          'assignedUserIds', 'sopSteps', 'milestones', 'createdAt', 'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
         data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
@@ -123,6 +123,11 @@ service cloud.firestore {
         (data.assignedUserIds.size() == 0 || data.assignedUserIds[0] is string) &&
         data.sopSteps is list && data.sopSteps.size() <= 30 &&
         (data.sopSteps.size() == 0 || data.sopSteps[0] is map) &&
+        (!('milestones' in data) || (
+          data.milestones is list &&
+          data.milestones.size() <= 30 &&
+          (data.milestones.size() == 0 || data.milestones[0] is map)
+        )) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -325,7 +330,7 @@ service cloud.firestore {
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'clientName', 'category', 'status', 'leadName',
             'budget', 'deadline', 'description', 'assignedUserIds',
-            'sopSteps', 'updatedAt'
+            'sopSteps', 'milestones', 'updatedAt'
           ])) ||
           (
             request.auth.uid in existing().assignedUserIds &&

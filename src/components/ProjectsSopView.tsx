@@ -4,6 +4,7 @@ import {
   Check,
   CheckSquare,
   FileText,
+  Layers,
   Pencil,
   Plus,
   Search,
@@ -12,8 +13,19 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { CurrencyCode, DailyTaskItem, ProjectItem, SopStep, TeamMemberItem } from '../types';
+import {
+  CurrencyCode,
+  DailyTaskItem,
+  ProjectItem,
+  ProjectMilestone,
+  SopStep,
+  TeamMemberItem,
+} from '../types';
 import { formatCurrency, generateSafeId } from '../utils/erpLogic';
+import { buildDefaultMilestonesForProject } from '../utils/milestoneLogic';
+import { buildFilterTransitionKey, getStaggerClass } from '../utils/motionHelpers';
+import { WorkspaceLaunchTarget } from './GoogleWorkspaceSuiteView';
+import { ProjectMilestoneTimeline } from './ProjectMilestoneTimeline';
 
 interface ProjectsSopViewProps {
   projects: ProjectItem[];
@@ -43,9 +55,11 @@ interface ProjectsSopViewProps {
   onToggleSopStep: (projectId: string, stepId: string) => Promise<void>;
   onAddSopStep: (projectId: string, title: string, ownerRole: string) => Promise<void>;
   onDeleteSopStep?: (projectId: string, stepId: string) => Promise<void>;
+  onUpdateProjectMilestones?: (projectId: string, milestones: ProjectMilestone[]) => Promise<void>;
   onUpdateProjectStatus: (projectId: string, status: ProjectItem['status']) => Promise<void>;
   onOpenClientReport?: (projectId: string) => void;
   onOpenWorkHub?: () => void;
+  onOpenGoogleWorkspace?: (target: WorkspaceLaunchTarget) => void;
 }
 
 const CATEGORY_LABELS: Record<ProjectItem['category'], string> = {
@@ -68,9 +82,11 @@ export function ProjectsSopView({
   onToggleSopStep,
   onAddSopStep,
   onDeleteSopStep,
+  onUpdateProjectMilestones,
   onUpdateProjectStatus,
   onOpenClientReport,
   onOpenWorkHub,
+  onOpenGoogleWorkspace,
 }: ProjectsSopViewProps) {
   const [filter, setFilter] = useState<'all' | ProjectItem['status']>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -216,6 +232,10 @@ export function ProjectsSopView({
       ownerId,
       assignedUserIds: selectedAssignees.slice(0, 25),
       sopSteps,
+      milestones: buildDefaultMilestonesForProject(
+        deadline || '2026-12-31',
+        (leadName || teamMembers[0]?.fullName || 'Operations Lead').trim().slice(0, 120)
+      ),
     };
 
     setSaving(true);
@@ -278,7 +298,7 @@ export function ProjectsSopView({
       {showNewForm && (
         <form
           onSubmit={handleCreateSubmit}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="erp-card-enter bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="text-base font-semibold text-slate-900">
@@ -479,16 +499,27 @@ export function ProjectsSopView({
             </div>
           </div>
           {filteredProjects.length === 0 ? (
-            <div className="p-6 text-sm text-slate-500 text-center">
+            <div
+              key={`proj-empty-${filter}`}
+              className="erp-view-enter p-6 text-sm text-slate-500 text-center"
+            >
               No projects match this filter.
             </div>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {filteredProjects.map((proj) => {
+            <ul
+              key={buildFilterTransitionKey(filter, filteredProjects.map((p) => p.id))}
+              className="divide-y divide-slate-100"
+            >
+              {filteredProjects.map((proj, idx) => {
                 const isSelected = activeProject?.id === proj.id;
                 const done = proj.sopSteps.filter((s) => s.completed).length;
+                const milestones = proj.milestones || [];
+                const doneMilestones = milestones.filter((m) => m.status === 'completed').length;
                 return (
-                  <li key={proj.id}>
+                  <li
+                    key={proj.id}
+                    className={`erp-list-item ${getStaggerClass(idx)}`}
+                  >
                     <button
                       type="button"
                       onClick={() => setSelectedProjectId(proj.id)}
@@ -505,7 +536,7 @@ export function ProjectsSopView({
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        {proj.clientName} <span aria-hidden="true">·</span> {CATEGORY_LABELS[proj.category]} <span aria-hidden="true">·</span> SOP {done}/{proj.sopSteps.length} <span aria-hidden="true">·</span> {tasks.filter((t) => t.projectId === proj.id).length} task(s)
+                        {proj.clientName} <span aria-hidden="true">·</span> {CATEGORY_LABELS[proj.category]} <span aria-hidden="true">·</span> Milestones {doneMilestones}/{milestones.length} <span aria-hidden="true">·</span> SOP {done}/{proj.sopSteps.length} <span aria-hidden="true">·</span> {tasks.filter((t) => t.projectId === proj.id).length} task(s)
                       </div>
                     </button>
                   </li>
@@ -516,13 +547,13 @@ export function ProjectsSopView({
         </div>
 
         {/* Selected Project SOP & Field Execution Panel */}
-        <div className="@4xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-5 min-w-0">
+        <div className="@4xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 min-w-0">
           {!activeProject ? (
-            <div className="py-10 text-center text-sm text-slate-500">
+            <div className="erp-view-enter py-10 text-center text-sm text-slate-500">
               Select a project to inspect its deliverables and field SOP checklist.
             </div>
           ) : (
-            <>
+            <div key={activeProject.id} className="erp-panel-enter space-y-5">
               <div className="flex flex-col gap-3 border-b border-slate-100 pb-4">
                 <div className="space-y-1 min-w-0">
                   <h2 className="text-lg font-bold text-slate-900">{activeProject.name}</h2>
@@ -549,6 +580,21 @@ export function ProjectsSopView({
                     >
                       <FileText className="w-3.5 h-3.5 text-blue-700" />
                       Client Report
+                    </button>
+                  )}
+                  {onOpenGoogleWorkspace && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenGoogleWorkspace({
+                          tab: 'hub',
+                          projectId: activeProject.id,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-blue-700" />
+                      Google Workspace
                     </button>
                   )}
                   <label htmlFor="active-proj-status" className="sr-only">
@@ -623,6 +669,15 @@ export function ProjectsSopView({
                         .join(', ')}
                 </span>
               </div>
+
+              {/* Project Milestone Timeline */}
+              {onUpdateProjectMilestones && (
+                <ProjectMilestoneTimeline
+                  project={activeProject}
+                  teamMembers={teamMembers}
+                  onSaveMilestones={onUpdateProjectMilestones}
+                />
+              )}
 
               {/* Field Work SOP Checklist */}
               <div className="space-y-3 pt-2 border-t border-slate-100">
@@ -742,10 +797,10 @@ export function ProjectsSopView({
                   </p>
                 ) : (
                   <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                    {activeProjectTasks.map((task) => (
+                    {activeProjectTasks.map((task, idx) => (
                       <li
                         key={task.id}
-                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                        className={`erp-list-item ${getStaggerClass(idx)} px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2`}
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-slate-900">{task.title}</p>
@@ -777,7 +832,7 @@ export function ProjectsSopView({
                   </ul>
                 )}
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>

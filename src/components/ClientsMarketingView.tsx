@@ -2,15 +2,19 @@ import React, { useState } from 'react';
 import {
   ExternalLink,
   FolderPlus,
+  Mail,
   MessageSquare,
   Pencil,
   Plus,
+  Presentation,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { CurrencyCode, LinkedInClientItem, MarketingCampaignItem } from '../types';
 import { buildWhatsAppUrl, formatCurrency, generateSafeId } from '../utils/erpLogic';
+import { buildFilterTransitionKey, getStaggerClass } from '../utils/motionHelpers';
+import { WorkspaceLaunchTarget } from './GoogleWorkspaceSuiteView';
 
 interface ClientsMarketingViewProps {
   clients: LinkedInClientItem[];
@@ -46,6 +50,7 @@ interface ClientsMarketingViewProps {
     >
   ) => Promise<void>;
   onDeleteCampaign?: (campaignId: string) => Promise<void>;
+  onOpenGoogleWorkspace?: (target: WorkspaceLaunchTarget) => void;
 }
 
 const STAGE_LABELS: Record<LinkedInClientItem['stage'], string> = {
@@ -77,6 +82,7 @@ export function ClientsMarketingView({
   onCreateCampaign,
   onUpdateCampaign,
   onDeleteCampaign,
+  onOpenGoogleWorkspace,
 }: ClientsMarketingViewProps) {
   const [subTab, setSubTab] = useState<'clients' | 'campaigns'>('clients');
   const [searchQuery, setSearchQuery] = useState('');
@@ -269,7 +275,7 @@ export function ClientsMarketingView({
       {showAddForm && subTab === 'clients' && (
         <form
           onSubmit={handleAddClient}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="erp-card-enter bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           <h2 className="text-base font-semibold text-slate-900">
             Add LinkedIn Client or B2B Lead
@@ -431,7 +437,7 @@ export function ClientsMarketingView({
       {showAddForm && subTab === 'campaigns' && (
         <form
           onSubmit={handleAddCampaign}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="erp-card-enter bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           <h2 className="text-base font-semibold text-slate-900">
             New Marketing Campaign
@@ -534,7 +540,10 @@ export function ClientsMarketingView({
 
       {/* Content Table */}
       {subTab === 'clients' ? (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section
+          key="tab-clients"
+          className="erp-view-enter bg-white border border-slate-200 rounded-lg overflow-hidden"
+        >
           <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <h3 className="text-sm font-semibold text-slate-900">
               LinkedIn Client Pipeline & Active Accounts
@@ -556,7 +565,7 @@ export function ClientsMarketingView({
           </div>
 
           {filteredClients.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
+            <div className="erp-view-enter p-8 text-center text-sm text-slate-500">
               No clients found. Add your first LinkedIn prospect or import from Google Sheets.
             </div>
           ) : (
@@ -571,9 +580,18 @@ export function ClientsMarketingView({
                     <th className="py-2.5 px-5 text-right">Connect</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredClients.map((client) => (
-                    <tr key={client.id} className="hover:bg-slate-50/80 transition-colors">
+                <tbody
+                  key={buildFilterTransitionKey(
+                    'clients',
+                    filteredClients.map((c) => c.id)
+                  )}
+                  className="divide-y divide-slate-100 text-sm"
+                >
+                  {filteredClients.map((client, idx) => (
+                    <tr
+                      key={client.id}
+                      className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80 transition-colors`}
+                    >
                       <td className="py-3 px-5">
                         <div className="font-medium text-slate-900">
                           {client.name}{' '}
@@ -648,6 +666,22 @@ export function ClientsMarketingView({
                               WhatsApp
                             </a>
                           )}
+                          {onOpenGoogleWorkspace && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenGoogleWorkspace({
+                                  tab: 'calendar_gmail',
+                                  clientId: client.id,
+                                })
+                              }
+                              aria-label={`Draft Gmail email to ${client.name}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                              Gmail
+                            </button>
+                          )}
                           {onUpdateClient && (
                             <button
                               type="button"
@@ -678,7 +712,10 @@ export function ClientsMarketingView({
           )}
         </section>
       ) : (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section
+          key="tab-campaigns"
+          className="erp-view-enter bg-white border border-slate-200 rounded-lg overflow-hidden"
+        >
           <div className="px-5 py-3.5 border-b border-slate-200">
             <h3 className="text-sm font-semibold text-slate-900">
               Active & Historical Marketing Campaigns
@@ -697,10 +734,13 @@ export function ClientsMarketingView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {campaigns.map((cmp) => {
+                {campaigns.map((cmp, idx) => {
                   const cpl = cmp.leadsGenerated > 0 ? cmp.budget / cmp.leadsGenerated : 0;
                   return (
-                    <tr key={cmp.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={cmp.id}
+                      className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80 transition-colors`}
+                    >
                       <td className="py-3 px-5">
                         <div className="font-medium text-slate-900">{cmp.name}</div>
                         <div className="text-xs text-slate-500">Owner: {cmp.ownerName}</div>
@@ -759,6 +799,22 @@ export function ClientsMarketingView({
                       <td className="py-3 px-5 text-right font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
                           <span>{cpl > 0 ? formatCurrency(cpl, currencyCode) : '—'}</span>
+                          {onOpenGoogleWorkspace && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenGoogleWorkspace({
+                                  tab: 'slides',
+                                  campaignId: cmp.id,
+                                })
+                              }
+                              aria-label={`Open Slides deck and brief for ${cmp.name}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 font-sans text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <Presentation className="w-3.5 h-3.5" />
+                              Deck &amp; Brief
+                            </button>
+                          )}
                           {onDeleteCampaign && (
                             <button
                               type="button"

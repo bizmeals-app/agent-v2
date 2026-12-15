@@ -154,7 +154,7 @@ export function WorkspaceSettingsView({
   return (
     <form onSubmit={handleSave} className="space-y-6">
       {/* Sticky Top Action Bar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="erp-card-enter erp-stagger-0 bg-white border border-slate-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
             Workspace Customization &amp; Standards
@@ -191,7 +191,7 @@ export function WorkspaceSettingsView({
 
       {/* Row 1: Business Identity + Workspace Navigation Simplicity */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="erp-card-enter erp-stagger-1 lg:col-span-6 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h3 className="text-base font-semibold text-slate-900">
               01. Company Identity &amp; Currency

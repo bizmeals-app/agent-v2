@@ -23,6 +23,8 @@ import {
   parseUploadedInstructionFile,
 } from '../utils/aiExecutiveTeam';
 import { generateSafeId } from '../utils/erpLogic';
+import { buildFilterTransitionKey, getStaggerClass } from '../utils/motionHelpers';
+import { AudioWaveIndicator } from './AudioWaveIndicator';
 
 interface AgentPlaybooksPanelProps {
   team: ExecutiveTeamState;
@@ -233,11 +235,12 @@ export function AgentPlaybooksPanel({
             </p>
           </div>
           <ul className="divide-y divide-slate-100">
-            {team.profiles.map((agent) => {
+            {team.profiles.map((agent, idx) => {
               const isSelected = agent.id === selectedProfile.id;
+              const isSpeakingRosterAgent = speakingId === `sample_${agent.id}`;
               const activeDocCount = getActiveDocsForAgent(team.docs, agent.id).length;
               return (
-                <li key={agent.id}>
+                <li key={agent.id} className={`erp-list-item ${getStaggerClass(idx)}`}>
                   <div
                     className={`px-4 py-3 flex items-start justify-between gap-2 transition-colors ${
                       isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
@@ -248,13 +251,19 @@ export function AgentPlaybooksPanel({
                       onClick={() => setSelectedId(agent.id)}
                       className="text-left min-w-0 flex-1"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-semibold text-slate-900">
                           {agent.name}
                         </span>
                         <span className="text-[11px] font-medium text-blue-800">
                           {agent.shortRole}
                         </span>
+                        {isSpeakingRosterAgent && (
+                          <AudioWaveIndicator
+                            size="sm"
+                            label={`${agent.name} is speaking`}
+                          />
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
                         {agent.roleTitle}
@@ -282,14 +291,24 @@ export function AgentPlaybooksPanel({
 
         {/* Right: Selected Agent Persona, Voice & Role Rules */}
         <form
+          key={selectedProfile.id}
           onSubmit={handleSaveProfile}
-          className="@4xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="erp-panel-enter @4xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
-              <h3 className="text-base font-bold text-slate-900">
-                {selectedProfile.name} — {selectedProfile.roleTitle}
-              </h3>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h3 className="text-base font-bold text-slate-900">
+                  {selectedProfile.name} — {selectedProfile.roleTitle}
+                </h3>
+                {isSpeakingSample && (
+                  <AudioWaveIndicator
+                    size="md"
+                    showLabel
+                    label={`${selectedProfile.name} voice preview playing`}
+                  />
+                )}
+              </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 Customize attitude, speaking voice, strategic mandate, and day-to-day instructions.
               </p>
@@ -579,12 +598,21 @@ export function AgentPlaybooksPanel({
           </div>
 
           {filteredDocs.length === 0 ? (
-            <p className="text-xs text-slate-500 py-4 text-center">
+            <p
+              key={`docs-empty-${docFilter}`}
+              className="erp-view-enter text-xs text-slate-500 py-4 text-center"
+            >
               No playbooks match this filter yet.
             </p>
           ) : (
-            <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-              {filteredDocs.map((doc) => {
+            <ul
+              key={buildFilterTransitionKey(
+                docFilter,
+                filteredDocs.map((d) => d.id)
+              )}
+              className="divide-y divide-slate-100 border border-slate-200 rounded-lg"
+            >
+              {filteredDocs.map((doc, idx) => {
                 const targetLabel =
                   doc.targetAgentId === 'all'
                     ? 'All Agents'
@@ -593,7 +621,7 @@ export function AgentPlaybooksPanel({
                 return (
                   <li
                     key={doc.id}
-                    className="p-3.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"
+                    className={`erp-list-item ${getStaggerClass(idx)} p-3.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3`}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

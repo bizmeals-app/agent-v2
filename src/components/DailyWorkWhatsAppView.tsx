@@ -36,6 +36,7 @@ import {
   generateSafeId,
   matrixToCsv,
 } from '../utils/erpLogic';
+import { buildFilterTransitionKey, getStaggerClass } from '../utils/motionHelpers';
 
 interface DailyWorkWhatsAppViewProps {
   tasks: DailyTaskItem[];
@@ -442,7 +443,7 @@ export function DailyWorkWhatsAppView({
 
       {/* TAB 1: Client Work Intake + Who Handles What Board */}
       {subTab === 'assign_board' && (
-        <div className="space-y-6">
+        <div key="tab-assign-board" className="erp-view-enter space-y-6">
           {/* Quick Client Brief -> Assign Employee Form */}
           <form
             onSubmit={handleAssignTask}
@@ -618,10 +619,10 @@ export function DailyWorkWhatsAppView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {workloadSummaries.map((item) => (
+              {workloadSummaries.map((item, idx) => (
                 <div
                   key={item.member.id}
-                  className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4"
+                  className={`erp-card-enter ${getStaggerClass(idx)} bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4`}
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
@@ -800,7 +801,7 @@ export function DailyWorkWhatsAppView({
             </div>
 
             {displayMode === 'table' ? (
-              <div className="overflow-x-auto">
+              <div key="mode-table" className="erp-view-enter overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 text-xs font-medium text-slate-500 bg-slate-50/70">
@@ -811,16 +812,25 @@ export function DailyWorkWhatsAppView({
                       <th className="py-2.5 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
+                  <tbody
+                    key={buildFilterTransitionKey(
+                      `${statusFilter}-${assigneeFilter}`,
+                      filteredTasks.map((t) => t.id)
+                    )}
+                    className="divide-y divide-slate-100 text-sm"
+                  >
                     {filteredTasks.length === 0 ? (
-                      <tr>
+                      <tr className="erp-list-item erp-stagger-0">
                         <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
                           No assignments match your current filter.
                         </td>
                       </tr>
                     ) : (
-                      filteredTasks.map((task) => (
-                        <tr key={task.id} className="hover:bg-slate-50/80 transition-colors">
+                      filteredTasks.map((task, idx) => (
+                        <tr
+                          key={task.id}
+                          className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80 transition-colors`}
+                        >
                           <td className="py-3 px-4">
                             <div className="font-medium text-slate-900">{task.title}</div>
                             <div className="text-xs text-slate-500 mt-0.5">
@@ -907,13 +917,16 @@ export function DailyWorkWhatsAppView({
               </div>
             ) : (
               /* Kanban Status Board View */
-              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-slate-50/50">
-                {BOARD_COLUMNS.map((col) => {
+              <div
+                key={`mode-board-${buildFilterTransitionKey(assigneeFilter, filteredTasks.map((t) => t.id))}`}
+                className="erp-view-enter p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-slate-50/50"
+              >
+                {BOARD_COLUMNS.map((col, colIdx) => {
                   const colTasks = filteredTasks.filter((t) => t.status === col.status);
                   return (
                     <div
                       key={col.status}
-                      className="bg-white border border-slate-200 rounded-lg flex flex-col"
+                      className={`erp-card-enter ${getStaggerClass(colIdx)} bg-white border border-slate-200 rounded-lg flex flex-col`}
                     >
                       <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
                         <span className="text-xs font-semibold text-slate-900">{col.label}</span>
@@ -925,10 +938,10 @@ export function DailyWorkWhatsAppView({
                         {colTasks.length === 0 ? (
                           <p className="text-xs text-slate-400 text-center py-6">No items</p>
                         ) : (
-                          colTasks.map((task) => (
+                          colTasks.map((task, idx) => (
                             <div
                               key={task.id}
-                              className="border border-slate-200 rounded-md p-3 space-y-2 bg-white"
+                              className={`erp-list-item ${getStaggerClass(idx)} border border-slate-200 rounded-md p-3 space-y-2 bg-white`}
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <p className="text-xs font-semibold text-slate-900 leading-snug">
@@ -996,7 +1009,7 @@ export function DailyWorkWhatsAppView({
 
       {/* TAB 2: Automated Daily Follow-Up Queue & WhatsApp Dispatcher */}
       {subTab === 'followup_queue' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div key="tab-followup-queue" className="erp-view-enter grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left 7 Cols: Employee Follow-Up Checklist (Sorted by Open Work First) */}
           <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -1019,13 +1032,13 @@ export function DailyWorkWhatsAppView({
             </div>
 
             <ul className="divide-y divide-slate-100">
-              {sortedFollowUpSummaries.map((w) => {
+              {sortedFollowUpSummaries.map((w, idx) => {
                 const openCount = w.activeTasks.length + w.submittedTasks.length;
                 const isSelected = activeBriefMember?.userId === w.member.userId;
                 return (
                   <li
                     key={w.member.id}
-                    className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors ${
+                    className={`erp-list-item ${getStaggerClass(idx)} px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors ${
                       isSelected ? 'bg-blue-50/60' : 'hover:bg-slate-50/70'
                     }`}
                   >
@@ -1129,7 +1142,10 @@ export function DailyWorkWhatsAppView({
             </div>
 
             {activeBriefMember && (
-              <>
+              <div
+                key={`${activeBriefMember.userId}-${messageMode}`}
+                className="erp-panel-enter space-y-4"
+              >
                 <pre className="p-3.5 text-xs leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-lg whitespace-pre-wrap font-sans max-h-64 overflow-y-auto">
                   {generatedMessage}
                 </pre>
@@ -1163,7 +1179,7 @@ export function DailyWorkWhatsAppView({
                     )}
                   </button>
                 </div>
-              </>
+              </div>
             )}
           </section>
         </div>
@@ -1171,20 +1187,25 @@ export function DailyWorkWhatsAppView({
 
       {/* TAB 2B: Bulk WhatsApp Broadcast to Multiple Team Members */}
       {subTab === 'bulk_broadcast' && (
-        <BulkWhatsAppBroadcastPanel
-          teamMembers={teamMembers}
-          tasks={tasks}
-          workloadSummaries={workloadSummaries}
-          settings={settings}
-          onLogBroadcastToTasks={handleLogBroadcastForMembers}
-          onDispatchBulkN8n={onDispatchBulkN8n}
-          hasActiveN8nWorkflows={hasActiveN8nWorkflows}
-        />
+        <div key="tab-bulk-broadcast" className="erp-view-enter">
+          <BulkWhatsAppBroadcastPanel
+            teamMembers={teamMembers}
+            tasks={tasks}
+            workloadSummaries={workloadSummaries}
+            settings={settings}
+            onLogBroadcastToTasks={handleLogBroadcastForMembers}
+            onDispatchBulkN8n={onDispatchBulkN8n}
+            hasActiveN8nWorkflows={hasActiveN8nWorkflows}
+          />
+        </div>
       )}
 
       {/* TAB 3: Automatic Completed Work Log & Proof Archive */}
       {subTab === 'completed_log' && (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section
+          key="tab-completed-log"
+          className="erp-view-enter bg-white border border-slate-200 rounded-lg overflow-hidden"
+        >
           <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -1231,8 +1252,8 @@ export function DailyWorkWhatsAppView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {completedTasks.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50/80">
+                  {completedTasks.map((t, idx) => (
+                    <tr key={t.id} className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80`}>
                       <td className="py-3.5 px-5 max-w-md">
                         <div className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />

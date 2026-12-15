@@ -4,8 +4,8 @@ import {
   Bot,
   Briefcase,
   ClipboardCheck,
-  FileSpreadsheet,
   FolderKanban,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -46,6 +46,7 @@ import {
   updateClientFields,
   updateClientStage,
   updateProjectFields,
+  updateProjectMilestones,
   updateProjectSopSteps,
   updateProjectStatus,
   updateTaskFields,
@@ -63,6 +64,7 @@ import {
   OnboardingInviteItem,
   PortalMode,
   ProjectItem,
+  ProjectMilestone,
   SopStep,
   TeamMemberItem,
   WorkspaceSettings,
@@ -115,9 +117,12 @@ import { DailyWorkWhatsAppView } from './components/DailyWorkWhatsAppView';
 import { EmployeePortalView } from './components/EmployeePortalView';
 import { ErrorBoundary, GoogleSignInButton } from './components/GoogleSignInButton';
 import { HrOnboardingView } from './components/HrOnboardingView';
+import {
+  GoogleWorkspaceSuiteView,
+  WorkspaceLaunchTarget,
+} from './components/GoogleWorkspaceSuiteView';
 import { OverviewView } from './components/OverviewView';
 import { ProjectsSopView } from './components/ProjectsSopView';
-import { SheetsSyncView } from './components/SheetsSyncView';
 import { WorkspaceSettingsView } from './components/WorkspaceSettingsView';
 
 const SETTINGS_STORAGE_KEY = 'opspulse_workspace_settings_v1';
@@ -205,8 +210,14 @@ function loadInitialLocalWorkspace(): WorkspaceState {
         Array.isArray(parsed.teamMembers) &&
         Array.isArray(parsed.clients)
       ) {
+        const seedDefaults = createInitialSeedWorkspace('demo_admin');
+        const hydratedProjects = parsed.projects.map((proj) => {
+          if (proj.milestones !== undefined) return proj;
+          const seedMatch = seedDefaults.projects.find((sp) => sp.id === proj.id);
+          return seedMatch?.milestones ? { ...proj, milestones: seedMatch.milestones } : proj;
+        });
         return {
-          projects: parsed.projects,
+          projects: hydratedProjects,
           tasks: parsed.tasks,
           teamMembers: parsed.teamMembers,
           clients: parsed.clients,
@@ -231,7 +242,7 @@ const ADMIN_NAV_ITEMS: Array<{
   { id: 'daily_work', label: 'Work & Follow-Up', icon: MessageSquare },
   { id: 'clients', label: 'Clients & Marketing', icon: Briefcase },
   { id: 'hr', label: 'HR & Onboarding', icon: Users },
-  { id: 'sheets', label: 'Google Sheets', icon: FileSpreadsheet },
+  { id: 'sheets', label: 'Google Workspace', icon: Layers },
   { id: 'automations', label: 'Automations (n8n)', icon: Workflow },
   { id: 'ai', label: 'AI Assistant', icon: Bot },
   { id: 'settings', label: 'Customize & Settings', icon: Settings },
@@ -279,6 +290,8 @@ function OpsPulseApp() {
   const [portalMode, setPortalMode] = useState<PortalMode>('admin');
   const [activeModule, setActiveModule] = useState<AdminModule>('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [workspaceLaunchTarget, setWorkspaceLaunchTarget] =
+    useState<WorkspaceLaunchTarget | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [activeEmployeeUserId, setActiveEmployeeUserId] = useState<string>('usr_rahul_03');
   const [quickWhatsAppMemberId, setQuickWhatsAppMemberId] = useState<string | null>(null);
@@ -854,6 +867,21 @@ function OpsPulseApp() {
       ),
     }));
     showToast('SOP step removed.');
+  };
+
+  const handleUpdateProjectMilestones = async (
+    projectId: string,
+    milestones: ProjectMilestone[]
+  ) => {
+    const cleanMilestones = milestones.slice(0, 30);
+    if (isLiveCloud) await updateProjectMilestones(projectId, cleanMilestones);
+    setWorkspace((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.id === projectId ? { ...p, milestones: cleanMilestones } : p
+      ),
+    }));
+    showToast('Project milestone timeline updated.');
   };
 
   const handleCreateTask = async (task: DailyTaskItem) => {
@@ -1736,6 +1764,12 @@ function OpsPulseApp() {
     setActiveModule(mod);
   };
 
+  const openGoogleWorkspace = (target: WorkspaceLaunchTarget) => {
+    setPortalMode('admin');
+    setWorkspaceLaunchTarget(target);
+    setActiveModule('sheets');
+  };
+
   // Standalone Candidate Self-Onboarding Route View
   if (activeOnboardingInvite) {
     return (
@@ -2010,7 +2044,7 @@ function OpsPulseApp() {
                 fullWidth
               />
               <p className="text-[11px] text-slate-500 leading-snug">
-                Connect Google for cloud Firestore sync and live Google Sheets integration.
+                Connect Google for Firestore sync and Google Workspace (Drive, Docs, Slides, Sheets, Calendar &amp; Gmail).
               </p>
             </div>
           )}
@@ -2061,7 +2095,7 @@ function OpsPulseApp() {
         {toast && (
           <div
             role="status"
-            className="mx-4 sm:mx-6 mt-4 px-4 py-2.5 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg flex items-center justify-between gap-3"
+            className="erp-card-enter mx-4 sm:mx-6 mt-4 px-4 py-2.5 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg flex items-center justify-between gap-3"
           >
             <span className="inline-flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -2091,20 +2125,26 @@ function OpsPulseApp() {
               </div>
               <div className="h-64 bg-white border border-slate-200 rounded-lg animate-pulse" />
             </div>
-          ) : portalMode === 'employee' ? (
-            <EmployeePortalView
-              activeMember={activeEmployeeMember}
-              allMembers={workspace.teamMembers}
-              canSwitchMember={isAdminAccount}
-              onSelectMember={setActiveEmployeeUserId}
-              projects={workspace.projects}
-              tasks={workspace.tasks}
-              adminPhone={settings.adminWhatsappPhone || adminMember?.whatsappPhone || '+14155550101'}
-              onUpdateTask={handleUpdateTask}
-              onToggleSopStep={handleToggleSopStep}
-            />
           ) : (
-            <>
+            <div
+              key={portalMode === 'employee' ? 'portal-employee' : `module-${activeModule}`}
+              data-testid="erp-active-view"
+              className="erp-view-enter"
+            >
+              {portalMode === 'employee' ? (
+                <EmployeePortalView
+                  activeMember={activeEmployeeMember}
+                  allMembers={workspace.teamMembers}
+                  canSwitchMember={isAdminAccount}
+                  onSelectMember={setActiveEmployeeUserId}
+                  projects={workspace.projects}
+                  tasks={workspace.tasks}
+                  adminPhone={settings.adminWhatsappPhone || adminMember?.whatsappPhone || '+14155550101'}
+                  onUpdateTask={handleUpdateTask}
+                  onToggleSopStep={handleToggleSopStep}
+                />
+              ) : (
+                <>
               {activeModule === 'overview' && (
                 <OverviewView
                   workspace={workspace}
@@ -2134,9 +2174,11 @@ function OpsPulseApp() {
                   onToggleSopStep={handleToggleSopStep}
                   onAddSopStep={handleAddSopStep}
                   onDeleteSopStep={handleDeleteSopStep}
+                  onUpdateProjectMilestones={handleUpdateProjectMilestones}
                   onUpdateProjectStatus={handleUpdateProjectStatus}
                   onOpenClientReport={(pid) => setReportProjectId(pid)}
                   onOpenWorkHub={() => setActiveModule('daily_work')}
+                  onOpenGoogleWorkspace={openGoogleWorkspace}
                 />
               )}
 
@@ -2189,6 +2231,7 @@ function OpsPulseApp() {
                   onCreateCampaign={handleCreateCampaign}
                   onUpdateCampaign={handleUpdateCampaign}
                   onDeleteCampaign={handleDeleteCampaign}
+                  onOpenGoogleWorkspace={openGoogleWorkspace}
                 />
               )}
 
@@ -2206,10 +2249,14 @@ function OpsPulseApp() {
               )}
 
               {activeModule === 'sheets' && (
-                <SheetsSyncView
+                <GoogleWorkspaceSuiteView
                   workspace={workspace}
                   ownerId={ownerId}
+                  businessName={settings.businessName}
+                  currencyCode={settings.currencyCode}
                   accessToken={accessToken}
+                  launchTarget={workspaceLaunchTarget}
+                  onConsumedLaunchTarget={() => setWorkspaceLaunchTarget(null)}
                   onConnectGoogle={handleGoogleSignIn}
                   onImportClients={handleImportClients}
                 />
@@ -2262,7 +2309,9 @@ function OpsPulseApp() {
                   onSaveSettings={handleSaveSettings}
                 />
               )}
-            </>
+                </>
+              )}
+            </div>
           )}
         </main>
 

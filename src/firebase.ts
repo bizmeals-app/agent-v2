@@ -11,16 +11,28 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'bizmeals@gmail.com';
 
-export const SHEETS_SCOPES = [
+export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/documents',
+  'https://www.googleapis.com/auth/presentations',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/gmail.compose',
 ];
 
+export const SHEETS_SCOPES = WORKSPACE_SCOPES;
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const configuredDatabaseId = (
+  firebaseConfig as { firestoreDatabaseId?: string }
+).firestoreDatabaseId;
+export const db = configuredDatabaseId
+  ? getFirestore(app, configuredDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
-for (const scope of SHEETS_SCOPES) {
+for (const scope of WORKSPACE_SCOPES) {
   provider.addScope(scope);
 }
 provider.setCustomParameters({ prompt: 'select_account' });

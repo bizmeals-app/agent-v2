@@ -87,3 +87,139 @@
   width: 18px;
   min-width: 18px;
 }
+
+/* Pulsing Audio Wave Animation for Speaking AI Agents */
+@keyframes audio-wave-pulse {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.audio-wave-bar {
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation-name: audio-wave-pulse;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.audio-wave-bar-1 {
+  animation-duration: 0.84s;
+  animation-delay: 0ms;
+}
+
+.audio-wave-bar-2 {
+  animation-duration: 0.72s;
+  animation-delay: 140ms;
+}
+
+.audio-wave-bar-3 {
+  animation-duration: 0.92s;
+  animation-delay: 260ms;
+}
+
+.audio-wave-bar-4 {
+  animation-duration: 0.78s;
+  animation-delay: 390ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-wave-bar {
+    animation: none;
+    opacity: 0.95;
+  }
+
+  .audio-wave-bar-1 {
+    transform: scaleY(0.45);
+  }
+
+  .audio-wave-bar-2 {
+    transform: scaleY(0.95);
+  }
+
+  .audio-wave-bar-3 {
+    transform: scaleY(0.65);
+  }
+
+  .audio-wave-bar-4 {
+    transform: scaleY(0.85);
+  }
+}
+
+/* Smooth GPU-Composited Fade & Slide Transitions Across ERP Modules */
+@keyframes erp-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes erp-fade-slide-right {
+  from {
+    opacity: 0;
+    transform: translate3d(6px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes erp-card-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.erp-view-enter {
+  animation: erp-fade-slide-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.erp-panel-enter {
+  animation: erp-fade-slide-right 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.erp-card-enter {
+  animation: erp-card-fade-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.erp-list-item {
+  animation: erp-fade-slide-up 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.erp-stagger-0 { animation-delay: 0ms; }
+.erp-stagger-1 { animation-delay: 22ms; }
+.erp-stagger-2 { animation-delay: 44ms; }
+.erp-stagger-3 { animation-delay: 66ms; }
+.erp-stagger-4 { animation-delay: 88ms; }
+.erp-stagger-5 { animation-delay: 110ms; }
+.erp-stagger-6 { animation-delay: 132ms; }
+.erp-stagger-7 { animation-delay: 154ms; }
+.erp-stagger-8 { animation-delay: 176ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .erp-view-enter,
+  .erp-panel-enter,
+  .erp-card-enter,
+  .erp-list-item {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+

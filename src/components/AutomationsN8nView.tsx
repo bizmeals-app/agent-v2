@@ -22,6 +22,7 @@ import {
   WorkspaceState,
 } from '../types';
 import { generateSafeId } from '../utils/erpLogic';
+import { getStaggerClass } from '../utils/motionHelpers';
 import {
   ACTION_META,
   buildN8nWorkflowJson,
@@ -433,7 +434,7 @@ export function AutomationsN8nView({
       {showNewForm && (
         <form
           onSubmit={handleCreateSubmit}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="erp-card-enter bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-base font-semibold text-slate-900">
@@ -594,7 +595,7 @@ export function AutomationsN8nView({
 
       {/* TAB 1: WORKFLOW BUILDER */}
       {activeTab === 'builder' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div key="tab-builder" className="erp-view-enter grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Directory */}
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 text-xs font-semibold text-slate-700">
@@ -614,10 +615,10 @@ export function AutomationsN8nView({
               </div>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {flows.map((flow) => {
+                {flows.map((flow, idx) => {
                   const selected = activeFlow?.id === flow.id;
                   return (
-                    <li key={flow.id}>
+                    <li key={flow.id} className={`erp-list-item ${getStaggerClass(idx)}`}>
                       <div
                         className={`px-4 py-3.5 transition-colors flex items-start justify-between gap-2 ${
                           selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
@@ -659,13 +660,13 @@ export function AutomationsN8nView({
           </div>
 
           {/* Right Visual Pipeline & Webhook Config */}
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg p-5 space-y-6">
+          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg p-5">
             {!activeFlow ? (
               <div className="py-12 text-center text-sm text-slate-500">
                 Select an automation flow on the left to edit its visual pipeline or export its n8n workflow JSON.
               </div>
             ) : (
-              <>
+              <div key={activeFlow.id} className="erp-panel-enter space-y-6">
                 {/* Selected Flow Header */}
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b border-slate-100 pb-4">
                   <div className="space-y-1 min-w-0">
@@ -897,7 +898,7 @@ export function AutomationsN8nView({
                     </button>
                   </div>
                 </form>
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -905,7 +906,7 @@ export function AutomationsN8nView({
 
       {/* TAB 2: n8n JSON EXPORT & SELF-HOST / CLOUD GUIDE */}
       {activeTab === 'export' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div key="tab-export" className="erp-view-enter grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Setup Steps */}
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-5">
             <div className="border-b border-slate-100 pb-3">
@@ -1058,7 +1059,7 @@ export function AutomationsN8nView({
 
       {/* TAB 3: INBOUND n8n WEBHOOKS & EXECUTION LOGS */}
       {activeTab === 'webhooks' && (
-        <div className="space-y-6">
+        <div key="tab-webhooks" className="erp-view-enter space-y-6">
           {/* Inbound Webhook Receiver Card */}
           <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
@@ -1160,10 +1161,10 @@ export function AutomationsN8nView({
                 </p>
               ) : (
                 <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                  {inboundEvents.map((ev) => (
+                  {inboundEvents.map((ev, idx) => (
                     <li
                       key={ev.id}
-                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                      className={`erp-list-item ${getStaggerClass(idx)} px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3`}
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-slate-900">{ev.title}</p>
@@ -1247,8 +1248,8 @@ export function AutomationsN8nView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {runLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50">
+                    {runLogs.map((log, idx) => (
+                      <tr key={log.id} className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50`}>
                         <td className="py-2.5 px-4 font-mono tabular-nums text-slate-500 whitespace-nowrap">
                           {log.timestamp}
                         </td>

@@ -218,207 +218,209 @@ export function AiAssistantView({
         </div>
       </div>
 
-      {mode === 'agent' ? (
-        <AiProjectManagerPanel
-          agent={agent}
-          onNavigateModule={onNavigateModule}
-          onQuickWhatsApp={onQuickWhatsApp}
-          onOpenClientReport={onOpenClientReport}
-          onOpenPlaybooks={() => setMode('playbooks')}
-        />
-      ) : mode === 'playbooks' ? (
-        <AgentPlaybooksPanel
-          team={agent.executiveTeam}
-          bizMealsProjectCount={agent.bizMealsProjectCount}
-          launchingBizMeals={agent.launchingBizMeals}
-          speakingId={agent.speakingMessageId}
-          onSelectAgentForChat={(id) => {
-            agent.setActiveAgent(id);
-            setMode('agent');
-          }}
-          onUpdateAgentProfile={agent.updateAgentProfile}
-          onAddInstructionDoc={agent.addInstructionDoc}
-          onToggleInstructionDoc={agent.toggleInstructionDoc}
-          onDeleteInstructionDoc={agent.deleteInstructionDoc}
-          onSpeakSample={(id, text, profile) => agent.speakMessage(id, text, profile)}
-          onStopSpeaking={agent.stopSpeaking}
-          onLaunchBizMealsBlueprint={agent.launchBizMealsBlueprint}
-          onOpenProjects={() => onNavigateModule('projects')}
-        />
-      ) : (
-        <>
-          {/* Quick Specialist Prompts */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-            <p className="text-xs font-semibold text-slate-800">{SPECIALIST_META[mode].label} Prompts</p>
-            <div className="flex flex-wrap gap-2">
-              {SPECIALIST_META[mode].quickPrompts.map((qp) => (
-                <button
-                  key={qp}
-                  type="button"
-                  onClick={() => void sendSpecialistPrompt(qp)}
-                  disabled={loading}
-                  className="text-left px-3 py-1.5 text-xs text-slate-700 bg-slate-50 hover:bg-blue-50 hover:text-blue-800 border border-slate-200 rounded-md transition-colors disabled:opacity-50"
-                >
-                  {qp}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Specialist Conversation Feed */}
-          <section className="bg-white border border-slate-200 rounded-lg flex flex-col min-h-[420px]">
-            <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[520px]">
-              {messages.length === 0 ? (
-                <div className="py-12 text-center max-w-md mx-auto space-y-2">
-                  <Bot className="w-8 h-8 text-blue-700 mx-auto" />
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Ready to assist your daily operations
-                  </h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Choose a prompt above or switch to AI Project Manager Agent to automatically create projects, assign tasks, add clients, and configure your workspace.
-                  </p>
-                </div>
-              ) : (
-                messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${
-                      msg.role === 'user' ? 'items-end' : 'items-start'
-                    }`}
+      <div key={mode} className="erp-view-enter space-y-5">
+        {mode === 'agent' ? (
+          <AiProjectManagerPanel
+            agent={agent}
+            onNavigateModule={onNavigateModule}
+            onQuickWhatsApp={onQuickWhatsApp}
+            onOpenClientReport={onOpenClientReport}
+            onOpenPlaybooks={() => setMode('playbooks')}
+          />
+        ) : mode === 'playbooks' ? (
+          <AgentPlaybooksPanel
+            team={agent.executiveTeam}
+            bizMealsProjectCount={agent.bizMealsProjectCount}
+            launchingBizMeals={agent.launchingBizMeals}
+            speakingId={agent.speakingMessageId}
+            onSelectAgentForChat={(id) => {
+              agent.setActiveAgent(id);
+              setMode('agent');
+            }}
+            onUpdateAgentProfile={agent.updateAgentProfile}
+            onAddInstructionDoc={agent.addInstructionDoc}
+            onToggleInstructionDoc={agent.toggleInstructionDoc}
+            onDeleteInstructionDoc={agent.deleteInstructionDoc}
+            onSpeakSample={(id, text, profile) => agent.speakMessage(id, text, profile)}
+            onStopSpeaking={agent.stopSpeaking}
+            onLaunchBizMealsBlueprint={agent.launchBizMealsBlueprint}
+            onOpenProjects={() => onNavigateModule('projects')}
+          />
+        ) : (
+          <>
+            {/* Quick Specialist Prompts */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
+              <p className="text-xs font-semibold text-slate-800">{SPECIALIST_META[mode].label} Prompts</p>
+              <div className="flex flex-wrap gap-2">
+                {SPECIALIST_META[mode].quickPrompts.map((qp) => (
+                  <button
+                    key={qp}
+                    type="button"
+                    onClick={() => void sendSpecialistPrompt(qp)}
+                    disabled={loading}
+                    className="text-left px-3 py-1.5 text-xs text-slate-700 bg-slate-50 hover:bg-blue-50 hover:text-blue-800 border border-slate-200 rounded-md transition-colors disabled:opacity-50"
                   >
+                    {qp}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Specialist Conversation Feed */}
+            <section className="bg-white border border-slate-200 rounded-lg flex flex-col min-h-[420px]">
+              <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[520px]">
+                {messages.length === 0 ? (
+                  <div className="py-12 text-center max-w-md mx-auto space-y-2">
+                    <Bot className="w-8 h-8 text-blue-700 mx-auto" />
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Ready to assist your daily operations
+                    </h3>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Choose a prompt above or switch to AI Project Manager Agent to automatically create projects, assign tasks, add clients, and configure your workspace.
+                    </p>
+                  </div>
+                ) : (
+                  messages.map((msg) => (
                     <div
-                      className={`max-w-3xl rounded-lg px-4 py-3 text-sm leading-relaxed ${
-                        msg.role === 'user'
-                          ? 'bg-blue-700 text-white'
-                          : 'bg-slate-50 border border-slate-200 text-slate-800'
+                      key={msg.id}
+                      className={`erp-list-item flex flex-col ${
+                        msg.role === 'user' ? 'items-end' : 'items-start'
                       }`}
                     >
-                      <div className="whitespace-pre-wrap">{msg.text}</div>
+                      <div
+                        className={`max-w-3xl rounded-lg px-4 py-3 text-sm leading-relaxed ${
+                          msg.role === 'user'
+                            ? 'bg-blue-700 text-white'
+                            : 'bg-slate-50 border border-slate-200 text-slate-800'
+                        }`}
+                      >
+                        <div className="whitespace-pre-wrap">{msg.text}</div>
 
-                      {msg.sopSteps && msg.sopSteps.length > 0 && (
-                        <div className="mt-4 pt-3 border-t border-slate-200 space-y-3">
-                          <p className="text-xs font-semibold text-slate-900">
-                            Generated SOP Checklist ({msg.sopSteps.length} steps)
-                          </p>
-                          <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700">
-                            {msg.sopSteps.map((s, idx) => (
-                              <li key={idx}>
-                                <span className="font-medium text-slate-900">{s.title}</span>{' '}
-                                <span className="text-slate-500">({s.ownerRole})</span>
-                              </li>
-                            ))}
-                          </ol>
+                        {msg.sopSteps && msg.sopSteps.length > 0 && (
+                          <div className="mt-4 pt-3 border-t border-slate-200 space-y-3">
+                            <p className="text-xs font-semibold text-slate-900">
+                              Generated SOP Checklist ({msg.sopSteps.length} steps)
+                            </p>
+                            <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700">
+                              {msg.sopSteps.map((s, idx) => (
+                                <li key={idx}>
+                                  <span className="font-medium text-slate-900">{s.title}</span>{' '}
+                                  <span className="text-slate-500">({s.ownerRole})</span>
+                                </li>
+                              ))}
+                            </ol>
 
-                          {workspace.projects.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2 pt-2">
-                              <label htmlFor={`apply-proj-${msg.id}`} className="sr-only">
-                                Target project
-                              </label>
-                              <select
-                                id={`apply-proj-${msg.id}`}
-                                value={targetProjectId || workspace.projects[0]?.id}
-                                onChange={(e) => setTargetProjectId(e.target.value)}
-                                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800"
-                              >
-                                {workspace.projects.map((p: ProjectItem) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => void handleApplySop(msg)}
-                                disabled={appliedMsgId === msg.id}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors disabled:opacity-60"
-                              >
-                                {appliedMsgId === msg.id ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5" />
-                                    Added to Project SOP
-                                  </>
-                                ) : (
-                                  <>
-                                    <ClipboardPlus className="w-3.5 h-3.5" />
-                                    Save Steps to Project
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {msg.role === 'assistant' && (
-                        <div className="mt-2 pt-2 border-t border-slate-200/70 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(msg.id, msg.text)}
-                            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900"
-                          >
-                            {copiedId === msg.id ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-700" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                Copy
-                              </>
+                            {workspace.projects.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-2 pt-2">
+                                <label htmlFor={`apply-proj-${msg.id}`} className="sr-only">
+                                  Target project
+                                </label>
+                                <select
+                                  id={`apply-proj-${msg.id}`}
+                                  value={targetProjectId || workspace.projects[0]?.id}
+                                  onChange={(e) => setTargetProjectId(e.target.value)}
+                                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800"
+                                >
+                                  {workspace.projects.map((p: ProjectItem) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleApplySop(msg)}
+                                  disabled={appliedMsgId === msg.id}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors disabled:opacity-60"
+                                >
+                                  {appliedMsgId === msg.id ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5" />
+                                      Added to Project SOP
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ClipboardPlus className="w-3.5 h-3.5" />
+                                      Save Steps to Project
+                                    </>
+                                  )}
+                                </button>
+                              </div>
                             )}
-                          </button>
-                        </div>
-                      )}
+                          </div>
+                        )}
+
+                        {msg.role === 'assistant' && (
+                          <div className="mt-2 pt-2 border-t border-slate-200/70 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopy(msg.id, msg.text)}
+                              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900"
+                            >
+                              {copiedId === msg.id ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-700" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  Copy
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
+                  ))
+                )}
+
+                {loading && (
+                  <div className="text-xs text-slate-500 flex items-center gap-2">
+                    <Bot className="w-4 h-4 text-blue-700" />
+                    Analyzing live workspace metrics and drafting response...
                   </div>
-                ))
-              )}
+                )}
 
-              {loading && (
-                <div className="text-xs text-slate-500 flex items-center gap-2">
-                  <Bot className="w-4 h-4 text-blue-700" />
-                  Analyzing live workspace metrics and drafting response...
-                </div>
-              )}
+                {error && (
+                  <div
+                    role="alert"
+                    className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-lg"
+                  >
+                    {error}
+                  </div>
+                )}
+              </div>
 
-              {error && (
-                <div
-                  role="alert"
-                  className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-lg"
-                >
-                  {error}
-                </div>
-              )}
-            </div>
-
-            <form
-              onSubmit={handleSubmit}
-              className="p-4 border-t border-slate-200 flex items-center gap-2.5"
-            >
-              <label htmlFor="ai-prompt-input" className="sr-only">
-                Ask AI Assistant
-              </label>
-              <input
-                id="ai-prompt-input"
-                type="text"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder={SPECIALIST_META[mode].placeholder}
-                className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
-              />
-              <button
-                type="submit"
-                disabled={loading || !prompt.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+              <form
+                onSubmit={handleSubmit}
+                className="p-4 border-t border-slate-200 flex items-center gap-2.5"
               >
-                <Send className="w-4 h-4" />
-                Send
-              </button>
-            </form>
-          </section>
-        </>
-      )}
+                <label htmlFor="ai-prompt-input" className="sr-only">
+                  Ask AI Assistant
+                </label>
+                <input
+                  id="ai-prompt-input"
+                  type="text"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder={SPECIALIST_META[mode].placeholder}
+                  className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !prompt.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                >
+                  <Send className="w-4 h-4" />
+                  Send
+                </button>
+              </form>
+            </section>
+          </>
+        )}
+      </div>
     </div>
   );
 }

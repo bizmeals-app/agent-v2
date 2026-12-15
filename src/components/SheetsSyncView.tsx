@@ -15,6 +15,7 @@ import {
   serializeDatasetToMatrix,
   SheetDatasetKey,
 } from '../utils/erpLogic';
+import { getStaggerClass } from '../utils/motionHelpers';
 import {
   createErpSpreadsheet,
   fetchSpreadsheetMeta,
@@ -352,7 +353,7 @@ export function SheetsSyncView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div key={selectedDataset} className="erp-panel-enter overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
@@ -365,7 +366,10 @@ export function SheetsSyncView({
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
               {previewMatrix.slice(1).map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-slate-50/80">
+                <tr
+                  key={rIdx}
+                  className={`erp-list-item ${getStaggerClass(rIdx)} hover:bg-slate-50/80`}
+                >
                   {row.map((cell, cIdx) => (
                     <td
                       key={cIdx}

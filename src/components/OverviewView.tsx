@@ -11,6 +11,7 @@ import {
 import { AdminModule, CurrencyCode, WorkspaceState } from '../types';
 import { computeOperationalAlerts } from '../utils/erpAudit';
 import { computeDashboardMetrics, formatCurrency } from '../utils/erpLogic';
+import { getStaggerClass } from '../utils/motionHelpers';
 
 interface OverviewViewProps {
   workspace: WorkspaceState;
@@ -59,10 +60,10 @@ export function OverviewView({
             </span>
           </div>
           <ul className="divide-y divide-slate-100">
-            {alerts.map((alert) => (
+            {alerts.map((alert, idx) => (
               <li
                 key={alert.id}
-                className="px-5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs hover:bg-slate-50/70"
+                className={`erp-list-item ${getStaggerClass(idx)} px-5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs hover:bg-slate-50/70`}
               >
                 <div className="min-w-0">
                   <span
@@ -110,7 +111,7 @@ export function OverviewView({
 
       {/* 4-Column KPI Strip */}
       <section aria-label="Key business metrics" className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="erp-card-enter erp-stagger-0 bg-white border border-slate-200 rounded-lg p-5">
           <p className="text-xs font-medium text-slate-500">Active Projects</p>
           <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
             {metrics.activeProjects}
@@ -121,7 +122,7 @@ export function OverviewView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="erp-card-enter erp-stagger-1 bg-white border border-slate-200 rounded-lg p-5">
           <p className="text-xs font-medium text-slate-500">Daily Tasks Queue</p>
           <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
             {metrics.pendingTasks}
@@ -132,7 +133,7 @@ export function OverviewView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="erp-card-enter erp-stagger-2 bg-white border border-slate-200 rounded-lg p-5">
           <p className="text-xs font-medium text-slate-500">LinkedIn Pipeline & MRR</p>
           <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
             {formatCurrency(metrics.activePipelineValue, currencyCode)}
@@ -142,7 +143,7 @@ export function OverviewView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="erp-card-enter erp-stagger-3 bg-white border border-slate-200 rounded-lg p-5">
           <p className="text-xs font-medium text-slate-500">Team & Freelancers</p>
           <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
             {metrics.activeTeamCount}
@@ -192,12 +193,15 @@ export function OverviewView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {workspace.projects.map((proj) => {
+                  {workspace.projects.map((proj, idx) => {
                     const done = proj.sopSteps.filter((s) => s.completed).length;
                     const total = proj.sopSteps.length;
                     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
                     return (
-                      <tr key={proj.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr
+                        key={proj.id}
+                        className={`erp-list-item ${getStaggerClass(idx)} hover:bg-slate-50/80 transition-colors`}
+                      >
                         <td className="py-3 px-5">
                           <div className="font-medium text-slate-900">{proj.name}</div>
                           <div className="text-xs text-slate-500 mt-0.5">
@@ -268,10 +272,10 @@ export function OverviewView({
             </div>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {urgentTasks.map((task) => (
+              {urgentTasks.map((task, idx) => (
                 <li
                   key={task.id}
-                  className="px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                  className={`erp-list-item ${getStaggerClass(idx)} px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/80 transition-colors`}
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900 truncate">
@@ -380,10 +384,10 @@ export function OverviewView({
           >
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 group-hover:text-blue-700 transition-colors">
               <FileSpreadsheet className="w-4 h-4 text-blue-700" />
-              04. On-Demand Google Sheets Sync
+              04. Google Workspace Suite
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Push live projects, payouts, or LinkedIn CRM tables directly to Google Sheets whenever needed.
+              Provision Drive folders, Docs charters, Slides pitch decks, Sheets sync, Calendar milestones, and Gmail follow-ups.
             </p>
           </button>
         </div>

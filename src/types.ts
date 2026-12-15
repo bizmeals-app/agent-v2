@@ -57,6 +57,17 @@ export interface SopStep {
   verificationNote?: string;
 }
 
+export type MilestoneStatus = 'upcoming' | 'in_progress' | 'completed' | 'at_risk';
+
+export interface ProjectMilestone {
+  id: string;
+  title: string;
+  dueDate: string;
+  status: MilestoneStatus;
+  ownerName?: string;
+  notes?: string;
+}
+
 export interface ProjectItem {
   id: string;
   name: string;
@@ -70,6 +81,7 @@ export interface ProjectItem {
   ownerId: string;
   assignedUserIds: string[];
   sopSteps: SopStep[];
+  milestones?: ProjectMilestone[];
 }
 
 export interface DailyTaskItem {

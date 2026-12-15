@@ -13,6 +13,7 @@ import {
   formatRoleLabel,
   validateFinishSubmission,
 } from '../utils/erpLogic';
+import { getStaggerClass } from '../utils/motionHelpers';
 
 interface EmployeePortalViewProps {
   activeMember: TeamMemberItem | null;
@@ -120,7 +121,7 @@ export function EmployeePortalView({
   };
 
   return (
-    <div className="space-y-6">
+    <div key={activeMember.userId} className="erp-view-enter space-y-6">
       {/* Employee Identity & Quick Check-In Strip */}
       <section className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="space-y-1">
@@ -177,7 +178,7 @@ export function EmployeePortalView({
 
       {/* Personal Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        <div className="erp-card-enter erp-stagger-0 bg-white border border-slate-200 rounded-lg p-4">
           <p className="text-xs text-slate-500">Active Assigned Work</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {openTasks.length}{' '}
@@ -186,13 +187,13 @@ export function EmployeePortalView({
             </span>
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        <div className="erp-card-enter erp-stagger-1 bg-white border border-slate-200 rounded-lg p-4">
           <p className="text-xs text-slate-500">Assigned Projects</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {myProjects.length}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        <div className="erp-card-enter erp-stagger-2 bg-white border border-slate-200 rounded-lg p-4">
           <p className="text-xs text-slate-500">Field SOP Steps Verified</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-700">
             {completedSop}{' '}
@@ -219,7 +220,7 @@ export function EmployeePortalView({
             </div>
           ) : (
             <ul className="divide-y divide-slate-200">
-              {openTasks.map((task) => {
+              {openTasks.map((task, idx) => {
                 const currentNote = noteDrafts[task.id] ?? task.workNotes;
                 const finishNotes = finishNotesDrafts[task.id] ?? '';
                 const finishUrl = finishUrlDrafts[task.id] ?? '';
@@ -227,7 +228,7 @@ export function EmployeePortalView({
                 const isSubmitting = submittingTaskId === task.id;
 
                 return (
-                  <li key={task.id} className="p-5 space-y-4">
+                  <li key={task.id} className={`erp-list-item ${getStaggerClass(idx)} p-5 space-y-4`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-900">{task.title}</p>
@@ -399,10 +400,10 @@ export function EmployeePortalView({
               </div>
             ) : (
               <div className="divide-y divide-slate-200">
-                {myProjects.map((project) => {
+                {myProjects.map((project, idx) => {
                   const done = project.sopSteps.filter((s) => s.completed).length;
                   return (
-                    <div key={project.id} className="p-5 space-y-3">
+                    <div key={project.id} className={`erp-list-item ${getStaggerClass(idx)} p-5 space-y-3`}>
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <h4 className="text-sm font-semibold text-slate-900">{project.name}</h4>

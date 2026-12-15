@@ -25,6 +25,7 @@ import {
   MarketingCampaignItem,
   OnboardingInviteItem,
   ProjectItem,
+  ProjectMilestone,
   SopStep,
   TeamMemberItem,
   WorkspaceSettings,
@@ -315,6 +316,28 @@ export async function updateProjectSopSteps(projectId: string, sopSteps: SopStep
   try {
     await updateDoc(doc(db, 'projects', projectId), {
       sopSteps,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `projects/${projectId}`);
+  }
+}
+
+export async function updateProjectMilestones(
+  projectId: string,
+  milestones: ProjectMilestone[]
+): Promise<void> {
+  const sanitized = milestones.slice(0, 30).map((m) => ({
+    id: m.id,
+    title: m.title,
+    dueDate: m.dueDate,
+    status: m.status,
+    ...(m.ownerName ? { ownerName: m.ownerName } : {}),
+    ...(m.notes ? { notes: m.notes } : {}),
+  }));
+  try {
+    await updateDoc(doc(db, 'projects', projectId), {
+      milestones: sanitized,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

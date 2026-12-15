@@ -23,12 +23,7 @@ export const WORKSPACE_SCOPES = [
 export const SHEETS_SCOPES = WORKSPACE_SCOPES;
 
 const app = initializeApp(firebaseConfig);
-const configuredDatabaseId = (
-  firebaseConfig as { firestoreDatabaseId?: string }
-).firestoreDatabaseId;
-export const db = configuredDatabaseId
-  ? getFirestore(app, configuredDatabaseId)
-  : getFirestore(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();

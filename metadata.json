@@ -1,6 +1,6 @@
 {
   "name": "OpsPulse ERP",
   "description": "All-in-one business operations, HR, marketing, LinkedIn client CRM, field SOP tracking, WhatsApp daily work hub, Google Sheets sync, and AI operations assistant.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

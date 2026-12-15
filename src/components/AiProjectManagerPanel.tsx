@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,13 +9,16 @@ import {
   CheckCircle2,
   FileUp,
   MessageSquare,
+  Mic,
   Play,
   Rocket,
   Send,
   Sparkles,
+  Square,
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { AdminModule } from '../types';
 import {
@@ -79,7 +82,7 @@ export interface SharedAiAgentController {
   stopSpeaking: () => void;
   saveLearningFromReply: (msg: AgentChatMessage) => void;
   launchBizMealsBlueprint: () => Promise<void>;
-  runCommand: (rawText: string) => Promise<void>;
+  runCommand: (rawText: string, options?: { speakReply?: boolean }) => Promise<void>;
   applyPlannedMessage: (msgId: string, bundle: PlannedAgentBundle) => Promise<void>;
   clearMessages: () => void;
 }
@@ -263,7 +266,16 @@ export function AiProjectManagerPanel({
   const [prompt, setPrompt] = useState('');
   const [uploadNotice, setUploadNotice] = useState('');
   const [savedLearningId, setSavedLearningId] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [micError, setMicError] = useState('');
   const inlineFileRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const cancelledRecordRef = useRef<boolean>(false);
+  const recordTimerRef = useRef<number | null>(null);
 
   const {
     messages,
@@ -301,10 +313,180 @@ export function AiProjectManagerPanel({
         ? BLUEPRINT_PROMPTS.slice(0, 2)
         : BLUEPRINT_PROMPTS;
 
+  const cleanupMicResources = () => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      cancelledRecordRef.current = true;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore teardown errors
+        }
+      }
+      cleanupMicResources();
+    };
+  }, []);
+
+  const blobToBase64 = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error('Could not read recorded audio.'));
+      reader.readAsDataURL(blob);
+    });
+
+  const handleStartMic = async () => {
+    if (recording || transcribing || loading) return;
+    setMicError('');
+    stopSpeaking();
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setMicError('Microphone recording is not supported in this browser. Try Chrome or Edge.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const preferredMimes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const chosenMime =
+        preferredMimes.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) ||
+        '';
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+
+      audioChunksRef.current = [];
+      cancelledRecordRef.current = false;
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const wasCancelled = cancelledRecordRef.current;
+        const mimeType = recorder.mimeType || chosenMime || 'audio/webm';
+        const chunks = audioChunksRef.current.slice();
+        audioChunksRef.current = [];
+        cleanupMicResources();
+        setRecording(false);
+        setRecordSeconds(0);
+
+        if (wasCancelled || chunks.length === 0) return;
+
+        const audioBlob = new Blob(chunks, { type: mimeType });
+        if (audioBlob.size < 400) {
+          setMicError('Recording was too short. Hold and speak clearly for at least 1 second.');
+          return;
+        }
+
+        void (async () => {
+          setTranscribing(true);
+          try {
+            const audioBase64 = await blobToBase64(audioBlob);
+            const res = await fetch('/api/ai/transcribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ audioBase64, mimeType }),
+            });
+            const data = (await res.json()) as { transcript?: string; error?: string };
+            if (!res.ok) {
+              throw new Error(data.error || `Voice transcription failed (${res.status})`);
+            }
+            const spokenText = (data.transcript || '').trim();
+            if (!spokenText) {
+              setMicError('Could not hear clear speech. Please speak closer to your mic and try again.');
+              return;
+            }
+            setPrompt('');
+            await runCommand(spokenText, { speakReply: true });
+          } catch (err) {
+            setMicError(
+              err instanceof Error ? err.message : 'Unable to transcribe voice recording.'
+            );
+          } finally {
+            setTranscribing(false);
+          }
+        })();
+      };
+
+      recorder.start();
+      setRecording(true);
+      setRecordSeconds(0);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSeconds((prev) => {
+          if (prev >= 54) {
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+              mediaRecorderRef.current.stop();
+            }
+            return 55;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+    } catch (err) {
+      cleanupMicResources();
+      const msg =
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? 'Microphone permission was blocked. Allow microphone access in your browser bar and tap Mic again.'
+          : 'Could not access your microphone. Check that a mic is connected and permitted.';
+      setMicError(msg);
+    }
+  };
+
+  const handleStopAndSendMic = () => {
+    cancelledRecordRef.current = false;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleCancelMic = () => {
+    cancelledRecordRef.current = true;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    } else {
+      cleanupMicResources();
+      setRecording(false);
+      setRecordSeconds(0);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = prompt.trim();
-    if (!clean || loading) return;
+    if (!clean || loading || transcribing) return;
     setPrompt('');
     void runCommand(clean);
   };
@@ -774,10 +956,34 @@ export function AiProjectManagerPanel({
             })
           )}
 
+          {transcribing && (
+            <div className="text-xs text-blue-800 flex items-center gap-2 py-1">
+              <Mic className="w-4 h-4 text-blue-700 animate-pulse" />
+              Listening complete — transcribing your voice for {activeAgent.name}...
+            </div>
+          )}
+
           {loading && (
             <div className="text-xs text-slate-600 flex items-center gap-2 py-1">
               <Bot className="w-4 h-4 text-blue-700" />
               {activeAgent.name} is coordinating your board and preparing the workspace setup...
+            </div>
+          )}
+
+          {micError && (
+            <div
+              role="alert"
+              className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg flex items-center justify-between gap-2"
+            >
+              <span>{micError}</span>
+              <button
+                type="button"
+                onClick={() => setMicError('')}
+                aria-label="Dismiss microphone notice"
+                className="text-amber-700 hover:text-amber-900 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
@@ -810,7 +1016,7 @@ export function AiProjectManagerPanel({
           )}
         </div>
 
-        {/* Command Input Bar + Quick Inline SOP File Upload */}
+        {/* Command Input Bar + Voice Mic + Quick Inline SOP File Upload */}
         <form
           onSubmit={handleSubmit}
           className="p-3.5 sm:p-4 border-t border-slate-200 flex items-center gap-2 bg-white shrink-0"
@@ -823,33 +1029,74 @@ export function AiProjectManagerPanel({
             className="sr-only"
             id={compact ? 'drawer-inline-sop-upload' : 'main-inline-sop-upload'}
           />
-          <label
-            htmlFor={compact ? 'drawer-inline-sop-upload' : 'main-inline-sop-upload'}
-            title={`Upload a .txt, .md, .csv, or .json SOP directly to ${activeAgent.name}`}
-            aria-label={`Upload SOP file for ${activeAgent.name}`}
-            className="p-2.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 border border-slate-300 rounded-lg cursor-pointer transition-colors shrink-0"
-          >
-            <FileUp className="w-4 h-4" />
-          </label>
-          <label htmlFor={compact ? 'drawer-ai-prompt' : 'agent-prompt-input'} className="sr-only">
-            Message {activeAgent.name}
-          </label>
-          <input
-            id={compact ? 'drawer-ai-prompt' : 'agent-prompt-input'}
-            type="text"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder={`Talk to ${activeAgent.name} (${activeAgent.shortRole})...`}
-            className="flex-1 min-w-0 px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
-          />
-          <button
-            type="submit"
-            disabled={loading || !prompt.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
-          >
-            <Send className="w-4 h-4" />
-            Send
-          </button>
+          {recording ? (
+            <div className="flex-1 flex items-center justify-between gap-2 px-3 py-2 bg-red-50 border border-red-200 rounded-lg min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0" />
+                <span className="text-xs font-semibold text-red-800 truncate">
+                  Listening to you for {activeAgent.name} · 0:{String(recordSeconds).padStart(2, '0')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCancelMic}
+                  className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStopAndSendMic}
+                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors whitespace-nowrap"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  Stop &amp; Send
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <label
+                htmlFor={compact ? 'drawer-inline-sop-upload' : 'main-inline-sop-upload'}
+                title={`Upload a .txt, .md, .csv, or .json SOP directly to ${activeAgent.name}`}
+                aria-label={`Upload SOP file for ${activeAgent.name}`}
+                className="p-2.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 border border-slate-300 rounded-lg cursor-pointer transition-colors shrink-0"
+              >
+                <FileUp className="w-4 h-4" />
+              </label>
+              <button
+                type="button"
+                disabled={loading || transcribing}
+                onClick={() => void handleStartMic()}
+                title={`Speak naturally to ${activeAgent.name} using your microphone`}
+                aria-label={`Start voice input for ${activeAgent.name}`}
+                className="p-2.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 border border-slate-300 rounded-lg transition-colors shrink-0 disabled:opacity-40"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+              <label htmlFor={compact ? 'drawer-ai-prompt' : 'agent-prompt-input'} className="sr-only">
+                Message {activeAgent.name}
+              </label>
+              <input
+                id={compact ? 'drawer-ai-prompt' : 'agent-prompt-input'}
+                type="text"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                disabled={transcribing}
+                placeholder={`Talk or type to ${activeAgent.name} (${activeAgent.shortRole})...`}
+                className="flex-1 min-w-0 px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700 disabled:bg-slate-50"
+              />
+              <button
+                type="submit"
+                disabled={loading || transcribing || !prompt.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                Send
+              </button>
+            </>
+          )}
         </form>
       </section>
     </div>

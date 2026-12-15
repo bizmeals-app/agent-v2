@@ -1547,7 +1547,10 @@ function OpsPulseApp() {
   };
 
   // Lifted AI Agent command runner so switching tabs never drops an active run
-  const handleRunAgentCommand = async (rawText: string) => {
+  const handleRunAgentCommand = async (
+    rawText: string,
+    options?: { speakReply?: boolean }
+  ) => {
     const clean = rawText.trim();
     if (!clean || agentLoading) return;
 
@@ -1569,6 +1572,9 @@ function OpsPulseApp() {
     setAgentMessages((prev) => [...prev, userMsg]);
     setAgentLoading(true);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 55000);
+
     try {
       const latestWorkspace = workspaceRef.current;
       const latestSettings = settingsRef.current;
@@ -1576,6 +1582,7 @@ function OpsPulseApp() {
       const res = await fetch('/api/ai/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           prompt: clean,
           history: nextHistory.slice(0, -1),
@@ -1635,15 +1642,21 @@ function OpsPulseApp() {
       };
       setAgentMessages((prev) => [...prev, aiMsg]);
 
-      if (executiveTeamRef.current.autoSpeak) {
+      if (executiveTeamRef.current.autoSpeak || options?.speakReply) {
         void handleSpeakMessage(aiMsg.id, aiMsg.text, activeProf);
       }
     } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
       setAgentError(
-        err instanceof Error ? err.message : 'Unable to reach AI Project Manager Agent.'
+        isTimeout
+          ? `${activeProf.name} took too long to respond due to temporary AI traffic. Tap Retry to send again.`
+          : err instanceof Error
+            ? err.message
+            : 'Unable to reach AI Project Manager Agent.'
       );
       setAgentLastFailedPrompt(clean);
     } finally {
+      window.clearTimeout(timeoutId);
       setAgentLoading(false);
     }
   };

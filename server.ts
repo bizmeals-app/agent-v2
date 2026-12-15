@@ -50,6 +50,27 @@ const audioAi =
     : null;
 
 const ALLOWED_TTS_VOICES = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
+const ALLOWED_TRANSCRIBE_MIMES = new Set([
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/wav',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/x-m4a',
+  'audio/aac',
+]);
+
+function normalizeAudioMime(rawMime: string): string | null {
+  const base = String(rawMime || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (!ALLOWED_TRANSCRIBE_MIMES.has(base)) return null;
+  if (base === 'audio/x-m4a') return 'audio/mp4';
+  if (base === 'audio/mpeg') return 'audio/mp3';
+  return base;
+}
 
 function stripMarkdownForSpeech(raw: string): string {
   return raw
@@ -62,6 +83,24 @@ function stripMarkdownForSpeech(raw: string): string {
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 function extractReadableError(err: unknown): { status: number; message: string; isTransient: boolean } {
@@ -77,15 +116,20 @@ function extractReadableError(err: unknown): { status: number; message: string; 
       status = parsed.error.code;
     }
   } catch {
-    // plain text error
+    const codeMatch = raw.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
+    if (codeMatch) {
+      status = Number(codeMatch[1]);
+    }
   }
   const lower = `${raw} ${message}`.toLowerCase();
   const isTransient =
     status === 503 ||
     status === 429 ||
+    status === 504 ||
     lower.includes('unavailable') ||
     lower.includes('high demand') ||
-    lower.includes('overloaded');
+    lower.includes('overloaded') ||
+    lower.includes('timed out');
   if (isTransient && status === 500) status = 503;
   return { status, message, isTransient };
 }
@@ -95,10 +139,13 @@ async function generateWithResilience(
   params: Omit<GenerateContentParameters, 'model'>,
   preferFastThinking = true
 ) {
-  const attempts: Array<{ model: string; useThinking: boolean; delayMs: number }> = [
-    { model: 'gemini-4-hydrogen', useThinking: preferFastThinking, delayMs: 0 },
-    { model: 'gemini-4-hydrogen', useThinking: preferFastThinking, delayMs: 700 },
-    { model: 'gemini-3.5-flash-lite', useThinking: false, delayMs: 900 },
+  // Fast-first strategy: gemini-3.5-flash-lite typically responds in 1-2s;
+  // automatically retries brief 503 spikes and falls back to gemini-4-hydrogen with strict timeout guards.
+  const attempts: Array<{ model: string; useThinking: boolean; delayMs: number; timeoutMs: number }> = [
+    { model: 'gemini-3.5-flash-lite', useThinking: false, delayMs: 0, timeoutMs: 18000 },
+    { model: 'gemini-3.5-flash-lite', useThinking: false, delayMs: 550, timeoutMs: 18000 },
+    { model: 'gemini-4-hydrogen', useThinking: preferFastThinking, delayMs: 400, timeoutMs: 32000 },
+    { model: 'gemini-3.5-flash-lite', useThinking: false, delayMs: 700, timeoutMs: 18000 },
   ];
 
   let lastErr: unknown = null;
@@ -113,11 +160,15 @@ async function generateWithResilience(
           ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
           : {}),
       };
-      return await ai.models.generateContent({
-        ...params,
-        model: attempt.model,
-        config: mergedConfig,
-      });
+      return await withTimeout(
+        ai.models.generateContent({
+          ...params,
+          model: attempt.model,
+          config: mergedConfig,
+        }),
+        attempt.timeoutMs,
+        `AI model (${attempt.model})`
+      );
     } catch (err) {
       lastErr = err;
       const info = extractReadableError(err);
@@ -131,6 +182,7 @@ async function generateWithResilience(
 
 async function startServer() {
   const app = express();
+  app.use('/api/ai/transcribe', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -435,11 +487,10 @@ async function startServer() {
 
   app.post('/api/ai/tts', async (req, res) => {
     try {
-      const { text, voice, style, speakerName } = req.body as {
+      const { text, voice, style } = req.body as {
         text?: string;
         voice?: string;
         style?: string;
-        speakerName?: string;
       };
 
       const cleanedSpeech = stripMarkdownForSpeech(String(text || '')).slice(0, 1100);
@@ -462,25 +513,18 @@ async function startServer() {
         typeof style === 'string' && style.trim()
           ? style.trim().slice(0, 260)
           : 'Warm, expressive, friendly, natural conversational tone';
-      const safeSpeaker =
-        typeof speakerName === 'string' && speakerName.trim()
-          ? speakerName.replace(/[^a-zA-Z0-9 ]/g, '').trim().slice(0, 32) || 'Nitya'
-          : 'Nitya';
 
-      let audioData: string | undefined;
-
-      try {
-        // Primary: Gemini 3.8 Flash TTS for natural Voice Design
-        const interaction = await audioAi.interactions.create({
-          model: 'gemini-3.8-flash-tts',
+      // Single-speaker natural speech via Gemini 3.8 Flash Lite TTS (fast, returns complete WAV file)
+      const interaction = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.8-flash-lite-tts',
           input: [
             {
               type: 'text',
-              text: `${safeSpeaker}: ${cleanedSpeech}`,
+              text: cleanedSpeech,
               annotations: [
                 {
                   type: 'speech_metadata',
-                  speaker: safeSpeaker,
                   style: safeStyle,
                 },
               ],
@@ -488,53 +532,20 @@ async function startServer() {
           ],
           response_format: { type: 'audio' },
           generation_config: {
-            speech_config: {
-              speakers: [
-                {
-                  speaker: safeSpeaker,
-                  voice: safeVoice,
-                },
-              ],
-            },
-          } as Record<string, unknown>,
-          store: false,
-        });
-        audioData = interaction.output_audio?.data;
-      } catch (primaryErr) {
-        const info = extractReadableError(primaryErr);
-        // Fallback to high-throughput single-speaker Gemini 3.8 Flash Lite TTS
-        if (info.isTransient || info.status === 400 || info.status === 404) {
-          const fallback = await audioAi.interactions.create({
-            model: 'gemini-3.8-flash-lite-tts',
-            input: [
+            speech_config: [
               {
-                type: 'text',
-                text: cleanedSpeech,
-                annotations: [
-                  {
-                    type: 'speech_metadata',
-                    style: safeStyle,
-                  },
-                ],
+                language: 'en-US',
+                voice: safeVoice,
               },
             ],
-            response_format: { type: 'audio' },
-            generation_config: {
-              speech_config: [
-                {
-                  language: 'en-US',
-                  voice: safeVoice,
-                },
-              ],
-            } as Record<string, unknown>,
-            store: false,
-          });
-          audioData = fallback.output_audio?.data;
-        } else {
-          throw primaryErr;
-        }
-      }
+          } as Record<string, unknown>,
+          store: false,
+        }),
+        25000,
+        'Gemini TTS'
+      );
 
+      const audioData = interaction.output_audio?.data;
       if (!audioData) {
         return res.status(502).json({ error: 'Voice service returned no audio data. Please try again.' });
       }
@@ -546,6 +557,62 @@ async function startServer() {
     } catch (err: unknown) {
       const info = extractReadableError(err);
       console.error('AI TTS Error:', info.message);
+      return res.status(info.status).json({ error: info.message });
+    }
+  });
+
+  app.post('/api/ai/transcribe', async (req, res) => {
+    try {
+      const { audioBase64, mimeType } = req.body as {
+        audioBase64?: string;
+        mimeType?: string;
+      };
+
+      const cleanBase64 = typeof audioBase64 === 'string' ? audioBase64.trim() : '';
+      if (!cleanBase64 || cleanBase64.length < 40) {
+        return res.status(400).json({ error: 'No audio recording received. Please speak and try again.' });
+      }
+      if (cleanBase64.length > 6_500_000) {
+        return res.status(413).json({ error: 'Voice clip is too long. Please keep recordings under 60 seconds.' });
+      }
+
+      const safeMime = normalizeAudioMime(String(mimeType || 'audio/webm'));
+      if (!safeMime) {
+        return res.status(400).json({ error: 'Unsupported audio recording format.' });
+      }
+
+      if (!audioAi) {
+        return res.status(503).json({
+          error:
+            'Gemini API key is not configured in Settings > Secrets. Add GEMINI_API_KEY to enable voice transcription.',
+        });
+      }
+
+      const interaction = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.5-transcribe',
+          input: [
+            {
+              type: 'audio',
+              data: cleanBase64,
+              mime_type: safeMime,
+            },
+            {
+              type: 'text',
+              text: 'Transcribe the speaker accurately in plain text (preserve English and startup/business names like BizMeals, Nitya, SOP, WhatsApp, GitHub, CRM). Output only the spoken words without extra commentary.',
+            },
+          ],
+          store: false,
+        }),
+        25000,
+        'Gemini Voice Transcription'
+      );
+
+      const transcript = (interaction.output_text || '').trim();
+      return res.json({ transcript });
+    } catch (err: unknown) {
+      const info = extractReadableError(err);
+      console.error('AI Transcribe Error:', info.message);
       return res.status(info.status).json({ error: info.message });
     }
   });

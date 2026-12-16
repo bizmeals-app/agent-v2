@@ -132,7 +132,7 @@ export function buildProjectCharterDocContent(
     `Budget: ${formatCurrency(project.budget, currencyCode)} | Target Deadline: ${project.deadline}`,
     '',
     '1. EXECUTIVE SCOPE & OBJECTIVES',
-    project.description || 'Managed end-to-end inside OpsPulse ERP.',
+    project.description || 'Managed end-to-end inside BizMeals ERP.',
     '',
     `2. MILESTONE TIMELINE (${milestones.filter((m) => m.status === 'completed').length}/${milestones.length} Completed)`,
   ];

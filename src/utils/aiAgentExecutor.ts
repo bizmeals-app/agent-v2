@@ -427,7 +427,7 @@ export function normalizeAndPlanAgentActions(
         const leadName = leadMember?.fullName || asCleanString(args.leadName, 80) || 'Operations Lead';
         const description =
           asCleanString(args.description || args.summary, 600) ||
-          `Structured project rollout for ${clientName} managed via OpsPulse AI PM.`;
+          `Structured project rollout for ${clientName} managed via BizMeals AI PM.`;
 
         const rawSops = Array.isArray(args.sopSteps) ? args.sopSteps : [];
         const sopSteps: SopStep[] = rawSops
@@ -864,7 +864,7 @@ export function normalizeAndPlanAgentActions(
         const rawEmail = asCleanString(args.email, 160);
         const email = EMAIL_PATTERN.test(rawEmail)
           ? rawEmail
-          : `${fullName.toLowerCase().replace(/[^a-z0-9]/g, '.').slice(0, 24) || 'member'}@team.opspulse.app`;
+          : `${fullName.toLowerCase().replace(/[^a-z0-9]/g, '.').slice(0, 24) || 'member'}@team.bizmeals.app`;
 
         const userId = generateSafeId('usr');
         const member: TeamMemberItem = {

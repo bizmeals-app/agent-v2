@@ -205,7 +205,7 @@ export function GoogleWorkspaceSuiteView({
         )
       : {
           title: `${businessName} — Operations & Marketing Brief`,
-          body: 'Add a project or marketing campaign in OpsPulse ERP to generate a structured Google Doc brief.',
+          body: 'Add a project or marketing campaign in BizMeals ERP to generate a structured Google Doc brief.',
         };
 
   const slidesPreview = buildExecutiveDeckSlides(deckMode, {
@@ -478,7 +478,7 @@ export function GoogleWorkspaceSuiteView({
     setPendingConfirm({
       title: `Create Google Doc "${docPreview.title}"?`,
       description:
-        'This will create a new formatted document in your Google Docs account populated with your live OpsPulse ERP content.',
+        'This will create a new formatted document in your Google Docs account populated with your live BizMeals ERP content.',
       actionLabel: 'Create Google Doc',
       onConfirm: async () => {
         setBusy(true);
@@ -1286,7 +1286,7 @@ export function GoogleWorkspaceSuiteView({
               <div className="border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900">Inspect Existing Google Doc</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Paste any Google Doc URL or ID to read SOPs, client contracts, or campaign briefs directly inside OpsPulse ERP.
+                  Paste any Google Doc URL or ID to read SOPs, client contracts, or campaign briefs directly inside BizMeals ERP.
                 </p>
               </div>
 

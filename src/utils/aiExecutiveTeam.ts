@@ -156,7 +156,7 @@ export function createDefaultExecutiveProfiles(): ExecutiveAgentProfile[] {
       personality:
         'You are Dev, the Automation & Systems Builder specializing in Make.com, n8n, webhooks, Google Workspace, and social publishing bridges. Help the founder connect free automation tiers smoothly in clear, plain English.',
       strategyFocus:
-        'Prompt-to-automation setup: creating active Make.com and n8n webhook flows inside OpsPulse ERP for LinkedIn inbox capture, 30-day social media auto-scheduling, WhatsApp alerts, and Google Sheets analytics tracking.',
+        'Prompt-to-automation setup: creating active Make.com and n8n webhook flows inside BizMeals ERP for LinkedIn inbox capture, 30-day social media auto-scheduling, WhatsApp alerts, and Google Sheets analytics tracking.',
       customInstructions:
         'Whenever the founder asks to automate a workflow or connect Make.com/n8n, immediately call create_automation_flow and give clear 1-2-3 setup steps.',
       capabilities: [

@@ -19,7 +19,7 @@ import { createInitialSeedWorkspace } from './seedData';
 test('buildN8nWorkflowJson generates valid importable n8n workflow nodes and connections', () => {
   const flows = createDefaultAutomationFlows();
   const whatsappFlow = flows[0];
-  const blueprint = buildN8nWorkflowJson(whatsappFlow, 'https://opspulse.example.com');
+  const blueprint = buildN8nWorkflowJson(whatsappFlow, 'https://bizmeals.example.com');
 
   assert.equal(blueprint.name, whatsappFlow.name);
   assert.equal(blueprint.active, false);
@@ -41,14 +41,15 @@ test('findMatchingActiveFlows returns only active flows matching the fired ERP t
 
   assert.equal(matchedAssigned.length, 1);
   assert.equal(matchedAssigned[0].id, 'auto_whatsapp_task_dispatch');
-  assert.equal(matchedCompleted.length, 0); // default completed flow starts paused
+  assert.equal(matchedCompleted.length, 1);
+  assert.equal(matchedCompleted[0].id, 'auto_social_30day_publisher');
 });
 
 test('buildEventPayload builds structured JSON from live workspace data', () => {
   const ws = createInitialSeedWorkspace('admin_1');
   const payload = buildEventPayload('project.created', ws);
   assert.equal(payload.event, 'project.created');
-  assert.equal(payload.source, 'OpsPulse ERP');
+  assert.equal(payload.source, 'BizMeals ERP');
   assert.ok(payload.data && typeof payload.data === 'object');
 });
 
@@ -73,9 +74,9 @@ test('server-side validatePublicWebhookUrl blocks SSRF targets (loopback, metada
     assert.equal(res.ok, false, `Expected URL to be blocked: ${url}`);
   }
 
-  const valid = validatePublicWebhookUrl('https://agency.app.n8n.cloud/webhook/opspulse-tasks');
+  const valid = validatePublicWebhookUrl('https://agency.app.n8n.cloud/webhook/bizmeals-tasks');
   assert.equal(valid.ok, true);
-  assert.equal(valid.normalizedUrl, 'https://agency.app.n8n.cloud/webhook/opspulse-tasks');
+  assert.equal(valid.normalizedUrl, 'https://agency.app.n8n.cloud/webhook/bizmeals-tasks');
 });
 
 test('isPrivateOrReservedIp detects private IPv4, IPv6, and IPv4-mapped IPv6 ranges', () => {

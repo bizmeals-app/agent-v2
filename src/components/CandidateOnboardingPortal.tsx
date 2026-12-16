@@ -74,7 +74,7 @@ export function CandidateOnboardingPortal({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to OpsPulse Workspace
+          Back to BizMeals Workspace
         </button>
 
         <div className="bg-white border border-slate-200 rounded-lg p-6 sm:p-8 space-y-6">
@@ -87,7 +87,7 @@ export function CandidateOnboardingPortal({
                 </h1>
               </div>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Your profile has been automatically provisioned in OpsPulse ERP under{' '}
+                Your profile has been automatically provisioned in BizMeals ERP under{' '}
                 <strong className="text-slate-900">{createdMember.department}</strong> as{' '}
                 <strong className="text-slate-900">{formatRoleLabel(createdMember.role)}</strong>.
                 Your daily work assignments and field SOP checklists are now active.
@@ -113,7 +113,7 @@ export function CandidateOnboardingPortal({
             <>
               <div className="space-y-1.5 border-b border-slate-100 pb-4">
                 <p className="text-xs font-mono text-slate-500">
-                  OpsPulse Onboarding · Invite {invite.token}
+                  BizMeals Onboarding · Invite {invite.token}
                 </p>
                 <h1 className="text-2xl font-bold text-slate-900">
                   Complete Your Team Profile

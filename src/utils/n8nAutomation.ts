@@ -18,32 +18,32 @@ export const TRIGGER_META: Record<
   'project.created': {
     label: 'Project Created',
     description: 'Fires whenever a new client project & SOP is introduced (manually or by AI PM).',
-    webhookPath: 'opspulse-project-created',
+    webhookPath: 'bizmeals-project-created',
   },
   'task.assigned': {
     label: 'Work Task Assigned',
     description: 'Fires when work is assigned to an employee, freelancer, or field staff member.',
-    webhookPath: 'opspulse-task-assigned',
+    webhookPath: 'bizmeals-task-assigned',
   },
   'task.submitted': {
     label: 'Work Submitted for Review',
     description: 'Fires when a team member submits finished work & proof link from the Employee Portal.',
-    webhookPath: 'opspulse-task-submitted',
+    webhookPath: 'bizmeals-task-submitted',
   },
   'task.completed': {
     label: 'Work Completed & Approved',
     description: 'Fires when a deliverable is finalized and ready to log for client reporting.',
-    webhookPath: 'opspulse-task-completed',
+    webhookPath: 'bizmeals-task-completed',
   },
   'client.added': {
     label: 'LinkedIn Client Added',
     description: 'Fires when a new lead or active client enters your LinkedIn CRM pipeline.',
-    webhookPath: 'opspulse-client-added',
+    webhookPath: 'bizmeals-client-added',
   },
   'candidate.onboarded': {
     label: 'Candidate Account Created',
     description: 'Fires when a freelancer or part-timer completes a self-onboarding invite link.',
-    webhookPath: 'opspulse-candidate-onboarded',
+    webhookPath: 'bizmeals-candidate-onboarded',
   },
 };
 
@@ -206,7 +206,7 @@ export function createDefaultAutomationFlows(): AutomationFlow[] {
           id: 'stp_l3',
           type: 'google_sheets_row',
           label: 'Sync CRM Pipeline Sheet',
-          configSummary: 'Keep external sales tracker aligned with OpsPulse CRM',
+          configSummary: 'Keep external sales tracker aligned with BizMeals CRM',
         },
       ],
       runCount: 4,
@@ -303,13 +303,13 @@ export interface N8nWorkflowBlueprint {
  */
 export function buildN8nWorkflowJson(
   flow: AutomationFlow,
-  appBaseUrl = 'https://your-opspulse-app.run.app'
+  appBaseUrl = 'https://your-bizmeals-app.run.app'
 ): N8nWorkflowBlueprint {
   const triggerMeta = TRIGGER_META[flow.trigger];
   const nodes: N8nWorkflowBlueprint['nodes'] = [];
   const connections: N8nWorkflowBlueprint['connections'] = {};
 
-  const webhookNodeName = `OpsPulse Trigger (${triggerMeta.label})`;
+  const webhookNodeName = `BizMeals Trigger (${triggerMeta.label})`;
   nodes.push({
     id: generateSafeId('n8n_trig'),
     name: webhookNodeName,
@@ -364,7 +364,7 @@ export function buildN8nWorkflowJson(
           {
             id: 'default_set',
             type: 'crm_followup' as AutomationActionType,
-            label: 'Normalize OpsPulse Payload',
+            label: 'Normalize BizMeals Payload',
             configSummary: 'Format fields for downstream tools',
           },
         ];
@@ -391,7 +391,7 @@ export function buildN8nWorkflowJson(
         sendBody: true,
         specifyBody: 'json',
         jsonBody:
-          '={{ JSON.stringify({ messaging_product: "whatsapp", to: $json.body.data.assigneePhone || "", type: "text", text: { body: "OpsPulse Update: " + ($json.body.data.title || $json.body.data.name || "New activity") } }) }}',
+          '={{ JSON.stringify({ messaging_product: "whatsapp", to: $json.body.data.assigneePhone || "", type: "text", text: { body: "BizMeals Update: " + ($json.body.data.title || $json.body.data.name || "New activity") } }) }}',
       };
     } else if (step.type === 'google_sheets_row') {
       type = 'n8n-nodes-base.googleSheets';
@@ -410,8 +410,8 @@ export function buildN8nWorkflowJson(
       parameters = {
         fromEmail: 'ops@yourcompany.com',
         toEmail: '={{ $json.body.data.clientEmail || "admin@yourcompany.com" }}',
-        subject: `={{ "[OpsPulse] " + ($json.body.event || "${flow.trigger}") }}`,
-        text: `={{ "Automated update from OpsPulse ERP:\\n\\n" + JSON.stringify($json.body.data, null, 2) }}`,
+        subject: `={{ "[BizMeals] " + ($json.body.event || "${flow.trigger}") }}`,
+        text: `={{ "Automated update from BizMeals ERP:\\n\\n" + JSON.stringify($json.body.data, null, 2) }}`,
       };
     } else {
       type = 'n8n-nodes-base.httpRequest';
@@ -421,7 +421,7 @@ export function buildN8nWorkflowJson(
         url: `${appBaseUrl.replace(/\/$/, '')}/api/n8n/incoming`,
         sendHeaders: true,
         headerParameters: {
-          parameters: [{ name: 'x-n8n-secret', value: '={{$env.OPSPULSE_WEBHOOK_SECRET}}' }],
+          parameters: [{ name: 'x-n8n-secret', value: '={{$env.BIZMEALS_WEBHOOK_SECRET}}' }],
         },
         sendBody: true,
         specifyBody: 'json',
@@ -452,7 +452,7 @@ export function buildN8nWorkflowJson(
     active: false,
     settings: { executionOrder: 'v1' },
     meta: {
-      generatedBy: 'OpsPulse ERP n8n Studio',
+      generatedBy: 'BizMeals ERP n8n Studio',
       sourceEvent: flow.trigger,
     },
   };
@@ -492,7 +492,7 @@ export interface MakeScenarioBlueprint {
  */
 export function buildMakeBlueprintJson(
   flow: AutomationFlow,
-  appBaseUrl = 'https://your-opspulse-app.vercel.app'
+  appBaseUrl = 'https://your-bizmeals-app.vercel.app'
 ): MakeScenarioBlueprint {
   const triggerMeta = TRIGGER_META[flow.trigger];
   const modules: MakeScenarioBlueprint['flow'] = [
@@ -519,7 +519,7 @@ export function buildMakeBlueprintJson(
           {
             id: 'mk_default',
             type: 'google_sheets_row' as AutomationActionType,
-            label: 'Log OpsPulse Event',
+            label: 'Log BizMeals Event',
             configSummary: 'Store event data in Make.com',
           },
         ];
@@ -562,7 +562,7 @@ export function buildMakeBlueprintJson(
           ],
           bodyType: 'raw',
           contentType: 'application/json',
-          data: '{"messaging_product":"whatsapp","to":"{{1.payload.data.assigneePhone}}","type":"text","text":{"body":"OpsPulse Update: {{1.payload.data.title}}"}}',
+          data: '{"messaging_product":"whatsapp","to":"{{1.payload.data.assigneePhone}}","type":"text","text":{"body":"BizMeals Update: {{1.payload.data.title}}"}}',
         },
         metadata: { designer: { x: xPos, y: 0 } },
       });
@@ -574,8 +574,8 @@ export function buildMakeBlueprintJson(
         parameters: {},
         mapper: {
           to: '{{1.payload.data.clientEmail}}',
-          subject: `[OpsPulse] ${step.label} — {{1.event}}`,
-          content: 'Automated update from OpsPulse ERP: {{1.payload.data.title}} {{1.payload.data.completionNotes}}',
+          subject: `[BizMeals] ${step.label} — {{1.event}}`,
+          content: 'Automated update from BizMeals ERP: {{1.payload.data.title}} {{1.payload.data.completionNotes}}',
         },
         metadata: { designer: { x: xPos, y: 0 } },
       });
@@ -616,7 +616,7 @@ export function buildMakeBlueprintJson(
         sequential: false,
       },
       designer: { orphans: [] },
-      generatedBy: 'OpsPulse ERP Make.com & n8n Studio',
+      generatedBy: 'BizMeals ERP Make.com & n8n Studio',
       sourceEvent: flow.trigger,
     },
   };
@@ -631,7 +631,7 @@ export function buildEventPayload(
     return {
       event,
       timestamp: new Date().toISOString(),
-      source: 'OpsPulse ERP',
+      source: 'BizMeals ERP',
       data: customData,
     };
   }
@@ -708,7 +708,7 @@ export function buildEventPayload(
   return {
     event,
     timestamp: new Date().toISOString(),
-    source: 'OpsPulse ERP',
+    source: 'BizMeals ERP',
     data: sampleByEvent[event],
   };
 }

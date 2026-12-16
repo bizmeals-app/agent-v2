@@ -223,7 +223,7 @@ export function buildClientPortalSnapshot(
   const record: ClientPortalRecord = {
     token: token.trim(),
     projectId: project.id,
-    businessName: (businessName || 'OpsPulse ERP').trim().slice(0, 80),
+    businessName: (businessName || 'BizMeals ERP').trim().slice(0, 80),
     projectName: project.name.trim().slice(0, 140),
     clientName: project.clientName.trim().slice(0, 120),
     projectStatus: project.status,

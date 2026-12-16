@@ -22,6 +22,7 @@ import {
   InboundN8nEvent,
   WorkspaceState,
 } from '../types';
+import { apiFetch, parseJsonResponse } from '../utils/apiClient';
 import { generateSafeId } from '../utils/erpLogic';
 import { getStaggerClass } from '../utils/motionHelpers';
 import {
@@ -143,15 +144,15 @@ export function AutomationsN8nView({
     setInboundError('');
     try {
       const [statusRes, eventsRes] = await Promise.all([
-        fetch('/api/n8n/status'),
-        fetch('/api/n8n/incoming'),
+        apiFetch('/api/n8n/status'),
+        apiFetch('/api/n8n/incoming'),
       ]);
       if (statusRes.ok) {
-        const sData = (await statusRes.json()) as {
+        const sData = await parseJsonResponse<{
           inboundSecretConfigured?: boolean;
           outboundSigningConfigured?: boolean;
           appUrl?: string;
-        };
+        }>(statusRes, '/api/n8n/status');
         setN8nStatus({
           inboundSecretConfigured: Boolean(sData.inboundSecretConfigured),
           outboundSigningConfigured: Boolean(sData.outboundSigningConfigured),
@@ -159,7 +160,10 @@ export function AutomationsN8nView({
         });
       }
       if (eventsRes.ok) {
-        const eData = (await eventsRes.json()) as { events?: InboundN8nEvent[] };
+        const eData = await parseJsonResponse<{ events?: InboundN8nEvent[] }>(
+          eventsRes,
+          '/api/n8n/incoming'
+        );
         setInboundEvents(Array.isArray(eData.events) ? eData.events : []);
       }
     } catch {
@@ -191,7 +195,7 @@ export function AutomationsN8nView({
     if (runLogs.length === 0) return;
     const dateStamp = new Date().toISOString().slice(0, 10);
     const csv = formatRunLogsToCsv(runLogs);
-    downloadCsvFile(`opspulse-automation-run-logs-${dateStamp}.csv`, csv);
+    downloadCsvFile(`bizmeals-automation-run-logs-${dateStamp}.csv`, csv);
     setExportedLogsCsv(true);
     setTimeout(() => setExportedLogsCsv(false), 1800);
   };
@@ -299,7 +303,7 @@ export function AutomationsN8nView({
     setSimulatingInbound(true);
     setInboundError('');
     try {
-      const res = await fetch('/api/n8n/incoming', {
+      const res = await apiFetch('/api/n8n/incoming', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -312,10 +316,10 @@ export function AutomationsN8nView({
           clientName: 'Summit Retail Partners',
           assigneeName: 'Priya Nair',
           priority: 'high',
-          notes: 'Captured automatically via n8n webhook and queued into OpsPulse ERP.',
+          notes: 'Captured automatically via n8n webhook and queued into BizMeals ERP.',
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = await parseJsonResponse<{ error?: string }>(res, '/api/n8n/incoming');
       if (!res.ok) {
         throw new Error(data.error || `Failed to send test webhook (${res.status})`);
       }
@@ -329,7 +333,7 @@ export function AutomationsN8nView({
 
   const handleApplyQueuedEvent = async (ev: InboundN8nEvent) => {
     await onApplyInboundEvent(ev);
-    await fetch(`/api/n8n/incoming/${encodeURIComponent(ev.id)}/ack`, { method: 'POST' }).catch(
+    await apiFetch(`/api/n8n/incoming/${encodeURIComponent(ev.id)}/ack`, { method: 'POST' }).catch(
       () => undefined
     );
     await fetchInboundState();
@@ -543,7 +547,7 @@ export function AutomationsN8nView({
                 type="url"
                 value={newWebhookUrl}
                 onChange={(e) => setNewWebhookUrl(e.target.value)}
-                placeholder="https://your-instance.app.n8n.cloud/webhook/opspulse-trigger"
+                placeholder="https://your-instance.app.n8n.cloud/webhook/bizmeals-trigger"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
               />
             </div>
@@ -907,7 +911,7 @@ export function AutomationsN8nView({
                       type="url"
                       value={webhookDraft}
                       onChange={(e) => setWebhookDraft(e.target.value)}
-                      placeholder="https://your-workspace.app.n8n.cloud/webhook/opspulse-event"
+                      placeholder="https://your-workspace.app.n8n.cloud/webhook/bizmeals-event"
                       className="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
                     />
                     <button
@@ -1166,7 +1170,7 @@ export function AutomationsN8nView({
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">
-                  Inbound n8n Webhook Receiver (n8n → OpsPulse ERP)
+                  Inbound n8n Webhook Receiver (n8n → BizMeals ERP)
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Send HTTP POST requests from any n8n workflow (WhatsApp bots, forms, LinkedIn scrapers) to queue new tasks, projects, or clients straight into your ERP.

@@ -75,7 +75,7 @@ export function EmployeePortalView({
     0
   );
 
-  const checkInMessage = `Hi Admin, daily status update from ${activeMember.fullName}: ${completedTasks.length}/${myTasks.length} tasks finished and ${completedSop}/${totalSop} SOP steps verified in OpsPulse ERP.`;
+  const checkInMessage = `Hi Admin, daily status update from ${activeMember.fullName}: ${completedTasks.length}/${myTasks.length} tasks finished and ${completedSop}/${totalSop} SOP steps verified in BizMeals ERP.`;
 
   const handleSubmitFinishProof = async (task: DailyTaskItem) => {
     const notesVal = finishNotesDrafts[task.id] ?? '';

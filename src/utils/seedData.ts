@@ -49,7 +49,7 @@ export function createInitialSeedWorkspace(ownerId = 'demo_admin'): WorkspaceSta
         id: 'tm_mkt_04',
         userId: 'usr_elena_04',
         fullName: 'Elena Rostova',
-        email: 'elena.r@opspulse.co',
+        email: 'elena.r@bizmeals.co',
         whatsappPhone: '+14155550199',
         role: 'marketing_manager',
         department: 'Growth & LinkedIn Sales',
@@ -257,7 +257,7 @@ export function createInitialSeedWorkspace(ownerId = 'demo_admin'): WorkspaceSta
         sopSteps: [
           {
             id: 'sop_8',
-            title: 'Onboard regional contractors via OpsPulse Invite Links',
+            title: 'Onboard regional contractors via BizMeals Invite Links',
             ownerRole: 'HR Manager',
             completed: false,
           },

@@ -88,7 +88,7 @@ export function renderCustomBroadcastMessage(
   includeTaskList: boolean,
   options?: WhatsAppTemplateOptions
 ): string {
-  const brand = options?.businessName?.trim() || 'OpsPulse ERP';
+  const brand = options?.businessName?.trim() || 'BizMeals ERP';
   const openTasks = memberTasks.filter((t) => t.status !== 'completed');
 
   const body = template

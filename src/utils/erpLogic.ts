@@ -42,7 +42,7 @@ export const DEFAULT_WORK_TEMPLATES: WorkTemplateItem[] = [
 
 export function createDefaultWorkspaceSettings(): WorkspaceSettings {
   return {
-    businessName: 'OpsPulse ERP',
+    businessName: 'BizMeals ERP',
     currencyCode: 'USD',
     adminWhatsappPhone: '+14155550101',
     workspaceMode: 'full',
@@ -84,9 +84,11 @@ export function normalizeWorkspaceSettings(
   const currencyCode: CurrencyCode =
     raw.currencyCode && validCurrencies.has(raw.currencyCode) ? raw.currencyCode : defaults.currencyCode;
   const workspaceMode = raw.workspaceMode === 'focused' ? 'focused' : 'full';
+  const rawBusinessName =
+    typeof raw.businessName === 'string' ? raw.businessName.trim().slice(0, 80) : '';
   const businessName =
-    typeof raw.businessName === 'string' && raw.businessName.trim().length >= 2
-      ? raw.businessName.trim().slice(0, 80)
+    rawBusinessName.length >= 2 && rawBusinessName !== 'OpsPulse ERP'
+      ? rawBusinessName
       : defaults.businessName;
   const adminWhatsappPhone =
     typeof raw.adminWhatsappPhone === 'string' && PHONE_PATTERN.test(raw.adminWhatsappPhone.trim())
@@ -166,7 +168,7 @@ export function buildWhatsAppDailyBrief(
   dateLabel: string,
   options?: WhatsAppTemplateOptions
 ): string {
-  const brand = options?.businessName?.trim() || 'OpsPulse ERP';
+  const brand = options?.businessName?.trim() || 'BizMeals ERP';
   const activeTasks = tasks.filter((t) => t.status !== 'completed');
   if (activeTasks.length === 0) {
     return `Hi ${memberName}, quick daily check-in for ${dateLabel}: you currently have no pending tasks assigned in ${brand}. Please reply here if you have bandwidth for new deliverables.`;
@@ -199,7 +201,7 @@ export function buildFollowUpNudgeMessage(
   tasks: DailyTaskItem[],
   options?: WhatsAppTemplateOptions
 ): string {
-  const brand = options?.businessName?.trim() || 'OpsPulse ERP';
+  const brand = options?.businessName?.trim() || 'BizMeals ERP';
   const open = tasks.filter((t) => t.status !== 'completed');
   if (open.length === 0) {
     return `Hi ${memberName}, thank you for finishing your assigned tasks! Let me know when you are ready for your next deliverable.`;

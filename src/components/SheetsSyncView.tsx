@@ -71,7 +71,7 @@ export function SheetsSyncView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `opspulse-${selectedDataset}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `bizmeals-${selectedDataset}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusMessage(`Exported ${previewMatrix.length - 1} rows to CSV.`);
@@ -111,7 +111,7 @@ export function SheetsSyncView({
       setErrorMessage('Sign in with Google first to create a live Google Sheet.');
       return;
     }
-    const title = `OpsPulse ERP Master — ${new Date().toISOString().slice(0, 10)}`;
+    const title = `BizMeals ERP Master — ${new Date().toISOString().slice(0, 10)}`;
     setPendingConfirm({
       title: 'Create New Multi-Tab Google Sheet?',
       description: `This will create a new Google Spreadsheet named "${title}" in your Google account with 4 tabs (Projects, Daily Tasks, LinkedIn Clients, Team Roster) populated with your current ERP records.`,
@@ -206,7 +206,7 @@ export function SheetsSyncView({
               Google Sheets Live Integration
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Push projects, freelancer daily tasks, LinkedIn clients, or HR rosters to Google Sheets anytime—or pull client rows back into OpsPulse ERP.
+              Push projects, freelancer daily tasks, LinkedIn clients, or HR rosters to Google Sheets anytime—or pull client rows back into BizMeals ERP.
             </p>
           </div>
           {!accessToken ? (

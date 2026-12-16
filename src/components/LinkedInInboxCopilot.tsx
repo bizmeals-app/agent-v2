@@ -11,6 +11,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DailyTaskItem, LinkedInClientItem, ProjectItem, TeamMemberItem } from '../types';
+import { apiFetch, parseJsonResponse } from '../utils/apiClient';
 import { formatCurrency, generateSafeId } from '../utils/erpLogic';
 import { WorkspaceLaunchTarget } from './GoogleWorkspaceSuiteView';
 
@@ -118,7 +119,7 @@ export function LinkedInInboxCopilot({
     setAnalyzing(true);
     setAppliedToErp(false);
     try {
-      const resp = await fetch('/api/ai/linkedin-triage', {
+      const resp = await apiFetch('/api/ai/linkedin-triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -138,7 +139,10 @@ export function LinkedInInboxCopilot({
           },
         }),
       });
-      const data = (await resp.json()) as { triage?: Partial<LinkedInTriageResult>; error?: string };
+      const data = await parseJsonResponse<{ triage?: Partial<LinkedInTriageResult>; error?: string }>(
+        resp,
+        '/api/ai/linkedin-triage'
+      );
       if (!resp.ok || !data.triage) {
         throw new Error(data.error || 'Could not analyze LinkedIn message right now.');
       }
@@ -558,7 +562,7 @@ export function LinkedInInboxCopilot({
           <Send className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
           <p className="leading-relaxed">
             <strong className="font-semibold text-slate-900">Auto-Capture LinkedIn Inbox Safely (Make.com / n8n):</strong>{' '}
-            LinkedIn prohibits unofficial inbox scraping bots. The safe industry workflow is connecting Gmail (watching LinkedIn message notification emails) in free-tier Make.com or n8n to POST new replies straight into your OpsPulse <code className="font-mono text-slate-800">/api/n8n/incoming</code> webhook for automatic CEO triage.
+            LinkedIn prohibits unofficial inbox scraping bots. The safe industry workflow is connecting Gmail (watching LinkedIn message notification emails) in free-tier Make.com or n8n to POST new replies straight into your BizMeals <code className="font-mono text-slate-800">/api/n8n/incoming</code> webhook for automatic CEO triage.
           </p>
         </div>
       </div>

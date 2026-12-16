@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  auth,
   signInWithGoogleWorkspace,
   signOutWorkspace,
   subscribeAuth,
@@ -130,6 +131,7 @@ import { DailyWorkWhatsAppView } from './components/DailyWorkWhatsAppView';
 import { EmployeePortalView } from './components/EmployeePortalView';
 import { ErrorBoundary, GoogleSignInButton } from './components/GoogleSignInButton';
 import { HrOnboardingView } from './components/HrOnboardingView';
+import { LoginGateView, OperatorSessionUser } from './components/LoginGateView';
 import {
   GoogleWorkspaceSuiteView,
   WorkspaceLaunchTarget,
@@ -137,6 +139,12 @@ import {
 import { OverviewView } from './components/OverviewView';
 import { ProjectsSopView } from './components/ProjectsSopView';
 import { WorkspaceSettingsView } from './components/WorkspaceSettingsView';
+import {
+  apiFetch,
+  parseJsonResponse,
+  registerFirebaseTokenProvider,
+  setOperatorSessionToken,
+} from './utils/apiClient';
 
 const SETTINGS_STORAGE_KEY = 'opspulse_workspace_settings_v1';
 const WORKSPACE_STORAGE_KEY = 'opspulse_workspace_state_v1';
@@ -288,6 +296,8 @@ const ADMIN_NAV_ITEMS: Array<{
 
 function OpsPulseApp() {
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [operatorUser, setOperatorUser] = useState<OperatorSessionUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isAdminAccount, setIsAdminAccount] = useState<boolean>(true);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
@@ -504,11 +514,17 @@ function OpsPulseApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Subscribe to Firebase Auth
+  // Subscribe to Firebase Auth and register API Bearer token provider
   useEffect(() => {
-    const unsub = subscribeAuth(async ({ user, accessToken: token }) => {
+    registerFirebaseTokenProvider(async () => {
+      if (!auth.currentUser) return null;
+      return auth.currentUser.getIdToken();
+    });
+
+    const unsub = subscribeAuth(async ({ user, accessToken: token, ready }) => {
       setAuthUser(user);
       setAccessToken(token);
+      setAuthReady(ready);
       if (!user) {
         setIsLiveCloud(false);
         setIsAdminAccount(true);
@@ -553,7 +569,10 @@ function OpsPulseApp() {
         setCloudLoading(false);
       }
     });
-    return unsub;
+    return () => {
+      registerFirebaseTokenProvider(null);
+      unsub();
+    };
   }, []);
 
   // Global Cmd+K / Ctrl+K (Search) and Alt+A (AI Project Manager Drawer) shortcuts
@@ -610,14 +629,19 @@ function OpsPulseApp() {
   };
 
   const handleSignOut = async () => {
-    await signOutWorkspace();
+    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    setOperatorSessionToken(null);
+    setOperatorUser(null);
+    if (authUser) {
+      await signOutWorkspace().catch(() => undefined);
+    }
     setAuthUser(null);
     setAccessToken(null);
     setIsLiveCloud(false);
     setIsAdminAccount(true);
     setWorkspace(loadInitialLocalWorkspace());
     setPortalMode('admin');
-    showToast('Signed out. Switched back to local preview workspace.');
+    showToast('Signed out of workspace.');
   };
 
   const handleLoadSampleData = async () => {
@@ -645,7 +669,7 @@ function OpsPulseApp() {
     let log: AutomationRunLog;
     if (webhookUrl) {
       try {
-        const res = await fetch('/api/n8n/dispatch', {
+        const res = await apiFetch('/api/n8n/dispatch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -654,13 +678,13 @@ function OpsPulseApp() {
             payload,
           }),
         });
-        const data = (await res.json()) as {
+        const data = await parseJsonResponse<{
           ok?: boolean;
           status?: number;
           statusText?: string;
           responsePreview?: string;
           error?: string;
-        };
+        }>(res, '/api/n8n/dispatch');
         if (!res.ok || data.error) {
           log = {
             id: generateSafeId('run'),
@@ -1740,7 +1764,7 @@ function OpsPulseApp() {
     const prof = profileOverride || getAgentById(team.profiles, team.activeAgentId);
 
     try {
-      const res = await fetch('/api/ai/tts', {
+      const res = await apiFetch('/api/ai/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1750,25 +1774,12 @@ function OpsPulseApp() {
           speakerName: prof.name,
         }),
       });
-      const rawBody = await res.text();
-      let data: {
+      const data = await parseJsonResponse<{
         audioBase64?: string;
         mimeType?: string;
         error?: string;
         fallbackToBrowserSpeech?: boolean;
-      } = {};
-      try {
-        data = JSON.parse(rawBody) as {
-          audioBase64?: string;
-          mimeType?: string;
-          error?: string;
-          fallbackToBrowserSpeech?: boolean;
-        };
-      } catch {
-        throw new Error(
-          'AI backend (/api/ai/tts) is not reachable on this host. Ensure Vercel Functions are deployed with GEMINI_API_KEY configured.'
-        );
-      }
+      }>(res, '/api/ai/tts');
       if (data.fallbackToBrowserSpeech) {
         if (speakWithBrowserFallback(id, clean)) {
           return;
@@ -1950,7 +1961,7 @@ function OpsPulseApp() {
       const latestWorkspace = workspaceRef.current;
       const latestSettings = settingsRef.current;
 
-      const res = await fetch('/api/ai/agent', {
+      const res = await apiFetch('/api/ai/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -1962,23 +1973,11 @@ function OpsPulseApp() {
           agentName: activeProf.name,
         }),
       });
-      const rawBody = await res.text();
-      let data: {
+      const data = await parseJsonResponse<{
         reply?: string;
         toolCalls?: RawAgentToolCall[];
         error?: string;
-      } = {};
-      try {
-        data = JSON.parse(rawBody) as {
-          reply?: string;
-          toolCalls?: RawAgentToolCall[];
-          error?: string;
-        };
-      } catch {
-        throw new Error(
-          'AI backend (/api/ai/agent) is not reachable on this host. Push the latest api/index.ts & vercel.json, add GEMINI_API_KEY in Vercel Environment Variables, and redeploy.'
-        );
-      }
+      }>(res, '/api/ai/agent');
       if (!res.ok) {
         throw new Error(data.error || `AI Project Manager request failed (${res.status})`);
       }
@@ -2148,6 +2147,34 @@ function OpsPulseApp() {
           }
           setActiveEmployeeUserId(memberUserId);
           setPortalMode('employee');
+        }}
+      />
+    );
+  }
+
+  // Require Operator or Google sign-in before revealing the ERP dashboard
+  if (!authReady && !operatorUser) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="text-center space-y-2">
+          <div className="w-8 h-8 border-2 border-blue-700 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-medium text-slate-500">Checking workspace authentication...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser && !operatorUser) {
+    return (
+      <LoginGateView
+        businessName={settings.businessName}
+        authLoading={authLoading}
+        onGoogleSignIn={handleGoogleSignIn}
+        onOperatorAuthenticated={(user) => {
+          setOperatorUser(user);
+          setIsAdminAccount(true);
+          setPortalMode('admin');
+          showToast(`Signed in as ${user.username}`);
         }}
       />
     );
@@ -2394,6 +2421,36 @@ function OpsPulseApp() {
                 Sign out
               </button>
             </div>
+          ) : operatorUser ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {operatorUser.username.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 truncate">
+                    {operatorUser.username}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">Operator Session</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleGoogleSignIn()}
+                disabled={authLoading}
+                className="w-full px-3 py-1.5 text-xs font-medium text-blue-800 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-md transition-colors disabled:opacity-60"
+              >
+                {authLoading ? 'Connecting...' : 'Connect Google Sync'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-md transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign out
+              </button>
+            </div>
           ) : (
             <div className="space-y-2">
               <GoogleSignInButton
@@ -2402,9 +2459,6 @@ function OpsPulseApp() {
                 label={authLoading ? 'Signing in...' : 'Sign in with Google'}
                 fullWidth
               />
-              <p className="text-[11px] text-slate-500 leading-snug">
-                Connect Google for Firestore sync and Google Workspace (Drive, Docs, Slides, Sheets, Calendar &amp; Gmail).
-              </p>
             </div>
           )}
         </div>

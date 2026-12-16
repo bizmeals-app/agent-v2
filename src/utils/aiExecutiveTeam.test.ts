@@ -42,15 +42,15 @@ test('buildAgentSystemOverlay injects active company-wide and agent-specific SOP
 
   const nityaOverlay = buildAgentSystemOverlay('nitya', state.profiles, state.docs);
   assert.ok(nityaOverlay.includes('Nitya'));
-  assert.ok(nityaOverlay.includes('BizMeals Startup North Star Strategy'));
-  assert.ok(nityaOverlay.includes('Nitya Coordination SOP'));
+  assert.ok(nityaOverlay.includes('Master Growth & Marketing Playbook (1950–2030 · All Sectors)'));
+  assert.ok(nityaOverlay.includes('Nitya CEO Delegation, LinkedIn & Automation SOP'));
   assert.ok(!nityaOverlay.includes('CTO GitHub PR Policy'));
   assert.ok(!nityaOverlay.includes('Old Paused Rule'));
 
   const ctoOverlay = buildAgentSystemOverlay('cto', state.profiles, state.docs);
   assert.ok(ctoOverlay.includes('CTO GitHub PR Policy'));
-  assert.ok(ctoOverlay.includes('BizMeals Startup North Star Strategy'));
-  assert.ok(!ctoOverlay.includes('Nitya Coordination SOP'));
+  assert.ok(ctoOverlay.includes('Master Growth & Marketing Playbook (1950–2030 · All Sectors)'));
+  assert.ok(!ctoOverlay.includes('Nitya CEO Delegation, LinkedIn & Automation SOP'));
 });
 
 test('parseUploadedInstructionFile validates allowed extensions, strips control chars, and formats JSON', () => {
@@ -72,6 +72,7 @@ test('parseUploadedInstructionFile validates allowed extensions, strips control 
 
 test('normalizeExecutiveTeamState recovers safely from malformed stored payloads', () => {
   const normalized = normalizeExecutiveTeamState({
+    personaVersion: 3,
     activeAgentId: 'invalid_id',
     autoSpeak: true,
     profiles: [{ id: 'nitya', name: 'Nitya Founder Partner', voiceName: 'InvalidVoice' }],

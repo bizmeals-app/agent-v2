@@ -7,6 +7,7 @@ import {
   WorkspaceSettings,
   WorkspaceState,
 } from '../types';
+import { apiFetch, parseJsonResponse } from '../utils/apiClient';
 import { generateSafeId, summarizeWorkspaceForAi } from '../utils/erpLogic';
 import { AgentPlaybooksPanel } from './AgentPlaybooksPanel';
 import { AiProjectManagerPanel, SharedAiAgentController } from './AiProjectManagerPanel';
@@ -116,7 +117,7 @@ export function AiAssistantView({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/ai/assist', {
+      const res = await apiFetch('/api/ai/assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -125,23 +126,11 @@ export function AiAssistantView({
           context: summarizeWorkspaceForAi(workspace),
         }),
       });
-      const rawBody = await res.text();
-      let data: {
+      const data = await parseJsonResponse<{
         reply?: string;
         sopSteps?: Array<{ title: string; ownerRole: string; verificationHint?: string }>;
         error?: string;
-      } = {};
-      try {
-        data = JSON.parse(rawBody) as {
-          reply?: string;
-          sopSteps?: Array<{ title: string; ownerRole: string; verificationHint?: string }>;
-          error?: string;
-        };
-      } catch {
-        throw new Error(
-          'AI backend (/api/ai/assist) is not reachable on this host. Ensure Vercel Functions are deployed with GEMINI_API_KEY configured.'
-        );
-      }
+      }>(res, '/api/ai/assist');
       if (!res.ok) {
         throw new Error(data.error || `AI request failed (${res.status})`);
       }

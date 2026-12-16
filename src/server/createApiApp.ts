@@ -4,7 +4,8 @@ import {
   ADMIN_AGENT_TOOLS,
   AGENT_SYSTEM_INSTRUCTION,
   buildExecutiveActionSummary,
-} from './aiAgentTools';
+} from './aiAgentTools.js';
+import { createAuthManager, extractBearerToken } from './authService.js';
 import {
   createGeminiAudioBetaClient,
   createGeminiClient,
@@ -12,12 +13,12 @@ import {
   generateWithResilience,
   resolveGeminiConfig,
   withTimeout,
-} from './geminiRuntime';
+} from './geminiRuntime.js';
 import {
   assertSafePublicWebhookUrl,
   signWebhookPayload,
   timingSafeEqualStrings,
-} from './n8nSecurity';
+} from './n8nSecurity.js';
 
 const ALLOWED_TTS_VOICES = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
 const ALLOWED_TRANSCRIBE_MIMES = new Set([
@@ -57,8 +58,11 @@ function stripMarkdownForSpeech(raw: string): string {
 
 export function createApiApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.use('/api/ai/transcribe', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
+
+  const auth = createAuthManager();
 
   app.get('/api/health', (_req, res) => {
     const cfg = resolveGeminiConfig(process.env);
@@ -66,7 +70,64 @@ export function createApiApp(): Express {
       status: 'ok',
       aiConfigured: Boolean(cfg),
       providerMode: cfg ? (cfg.useVertexAi ? 'vertex-express' : 'gemini-api') : 'unconfigured',
+      authMode: auth.getStatus().mode,
     });
+  });
+
+  app.get('/api/auth/status', (_req, res) => {
+    res.json(auth.getStatus());
+  });
+
+  app.post('/api/auth/setup', (req, res) => {
+    const { username, password } = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      username?: string;
+      password?: string;
+    };
+    const result = auth.setupFirstAdmin(String(username || ''), String(password || ''));
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.status(201).json({
+      token: result.token,
+      user: result.user,
+      status: auth.getStatus(),
+    });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const { username, password } = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      username?: string;
+      password?: string;
+    };
+    const clientKey = String(req.ip || 'global');
+    const result = auth.loginWithPassword(
+      String(username || ''),
+      String(password || ''),
+      clientKey
+    );
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.json({
+      token: result.token,
+      user: result.user,
+      status: auth.getStatus(),
+    });
+  });
+
+  app.get('/api/auth/me', (req, res, next) => {
+    void auth.requireAuth(req, res, () => {
+      const user = (req as express.Request & { user?: unknown }).user;
+      res.json({ user });
+    }).catch(next);
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const token = extractBearerToken(req);
+    if (token) {
+      auth.revokeToken(token);
+    }
+    res.json({ ok: true });
   });
 
   // Bounded in-memory queue for inbound n8n webhook events
@@ -83,7 +144,7 @@ export function createApiApp(): Express {
     applied?: boolean;
   }> = [];
 
-  app.get('/api/n8n/status', (_req, res) => {
+  app.get('/api/n8n/status', auth.requireAuth, (_req, res) => {
     res.json({
       inboundSecretConfigured: Boolean(process.env.N8N_WEBHOOK_SECRET?.trim()),
       outboundSigningConfigured: Boolean(process.env.N8N_OUTBOUND_SECRET?.trim()),
@@ -91,7 +152,7 @@ export function createApiApp(): Express {
     });
   });
 
-  app.post('/api/n8n/dispatch', async (req, res) => {
+  app.post('/api/n8n/dispatch', auth.requireAuth, async (req, res) => {
     try {
       const { webhookUrl, event, payload } = req.body as {
         webhookUrl?: string;
@@ -108,20 +169,20 @@ export function createApiApp(): Express {
       const bodyObject = {
         event: safeEvent,
         dispatchedAt: new Date().toISOString(),
-        source: 'OpsPulse ERP',
+        source: 'BizMeals ERP',
         payload: payload && typeof payload === 'object' ? payload : {},
       };
       const rawBody = JSON.stringify(bodyObject);
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'User-Agent': 'OpsPulse-ERP-n8n-Bridge/1.0',
-        'X-OpsPulse-Event': safeEvent,
+        'User-Agent': 'BizMeals-ERP-n8n-Bridge/1.0',
+        'X-BizMeals-Event': safeEvent,
       };
 
       const outboundSecret = process.env.N8N_OUTBOUND_SECRET?.trim();
       if (outboundSecret) {
-        headers['X-OpsPulse-Signature'] = `sha256=${signWebhookPayload(outboundSecret, rawBody)}`;
+        headers['X-BizMeals-Signature'] = `sha256=${signWebhookPayload(outboundSecret, rawBody)}`;
       }
 
       const controller = new AbortController();
@@ -154,7 +215,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.get('/api/n8n/incoming', (_req, res) => {
+  app.get('/api/n8n/incoming', auth.requireAuth, (_req, res) => {
     res.json({ events: inboundN8nQueue.slice(0, 30) });
   });
 
@@ -243,7 +304,7 @@ export function createApiApp(): Express {
     return res.status(201).json({ status: 'queued', event: item });
   });
 
-  app.post('/api/n8n/incoming/:id/ack', (req, res) => {
+  app.post('/api/n8n/incoming/:id/ack', auth.requireAuth, (req, res) => {
     const id = String(req.params.id || '').trim();
     if (!/^[a-zA-Z0-9_-]{4,80}$/.test(id)) {
       return res.status(400).json({ error: 'Invalid event ID.' });
@@ -256,7 +317,7 @@ export function createApiApp(): Express {
     return res.json({ status: 'acknowledged', id });
   });
 
-  app.post('/api/ai/agent', async (req, res) => {
+  app.post('/api/ai/agent', auth.requireAuth, async (req, res) => {
     try {
       const { prompt, history, workspaceContext, agentSystemOverlay } = req.body as {
         prompt?: string;
@@ -364,7 +425,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/ai/tts', async (req, res) => {
+  app.post('/api/ai/tts', auth.requireAuth, async (req, res) => {
     try {
       const { text, voice, style } = req.body as {
         text?: string;
@@ -455,7 +516,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/ai/transcribe', async (req, res) => {
+  app.post('/api/ai/transcribe', auth.requireAuth, async (req, res) => {
     try {
       const { audioBase64, mimeType } = req.body as {
         audioBase64?: string;
@@ -554,7 +615,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/ai/assist', async (req, res) => {
+  app.post('/api/ai/assist', auth.requireAuth, async (req, res) => {
     try {
       const { prompt, mode, context } = req.body as {
         prompt?: string;
@@ -630,7 +691,7 @@ export function createApiApp(): Express {
 
       const systemInstructions: Record<string, string> = {
         advisor:
-          'You are OpsPulse AI, a high-end Chief Operating Officer & Productivity Advisor embedded inside a business ERP. Analyze the provided live metrics (projects, tasks, freelancers, field SOPs, LinkedIn pipeline, campaigns) and give sharp, prioritized, immediately actionable advice in clear headings and short bullets. Keep responses practical and concise.',
+          'You are BizMeals AI, a high-end Chief Operating Officer & Productivity Advisor embedded inside a business ERP. Analyze the provided live metrics (projects, tasks, freelancers, field SOPs, LinkedIn pipeline, campaigns) and give sharp, prioritized, immediately actionable advice in clear headings and short bullets. Keep responses practical and concise.',
         whatsapp:
           'You are an Operations Coordinator drafting ready-to-send WhatsApp daily work messages for freelancers, part-timers, and field staff. Output a clean, polite, structured WhatsApp message with clear deliverables, deadlines, and check-in instructions using minimal tasteful formatting ready to copy or send directly.',
         linkedin:
@@ -659,7 +720,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/ai/linkedin-triage', async (req, res) => {
+  app.post('/api/ai/linkedin-triage', auth.requireAuth, async (req, res) => {
     try {
       const { messageText, senderName, company, linkedinUrl, goal, workspaceContext } = req.body as {
         messageText?: string;

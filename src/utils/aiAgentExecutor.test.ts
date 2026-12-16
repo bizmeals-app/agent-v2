@@ -14,7 +14,7 @@ test('buildFullWorkspaceContextForAgent exposes team, projects, tasks, and clien
   const settings = createDefaultWorkspaceSettings();
   const ctx = buildFullWorkspaceContextForAgent(ws, settings);
 
-  assert.equal(ctx.businessName, 'OpsPulse ERP');
+  assert.equal(ctx.businessName, 'BizMeals ERP');
   assert.ok(ctx.teamMembers.length >= 4);
   assert.ok(ctx.projects.length >= 3);
   assert.ok(ctx.tasks.length >= 4);

@@ -149,7 +149,7 @@ export function WorkspaceSettingsView({
   const previewGreeting = (draft.whatsappGreeting || 'Hi {name}, here is your daily work brief for {date}:')
     .replace(/\{name\}/gi, 'Rahul Verma')
     .replace(/\{date\}/gi, '2026-12-11')
-    .replace(/\{business\}/gi, draft.businessName || 'OpsPulse ERP');
+    .replace(/\{business\}/gi, draft.businessName || 'BizMeals ERP');
 
   return (
     <form onSubmit={handleSave} className="space-y-6">

@@ -228,7 +228,7 @@ export function ProjectsSopView({
       leadName: (leadName || teamMembers[0]?.fullName || 'Operations Lead').trim().slice(0, 120),
       budget: Math.max(0, Number(budget) || 0),
       deadline: deadline || '2026-12-31',
-      description: description.trim().slice(0, 1200) || 'Project workflow managed in OpsPulse ERP.',
+      description: description.trim().slice(0, 1200) || 'Project workflow managed in BizMeals ERP.',
       ownerId,
       assignedUserIds: selectedAssignees.slice(0, 25),
       sopSteps,

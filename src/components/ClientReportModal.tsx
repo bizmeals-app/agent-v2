@@ -61,7 +61,7 @@ export function ClientReportModal({
   tasks,
   clients,
   clientPortals,
-  businessName = 'OpsPulse ERP',
+  businessName = 'BizMeals ERP',
   currencyCode = 'USD',
   onClose,
   onPitchNextProject,

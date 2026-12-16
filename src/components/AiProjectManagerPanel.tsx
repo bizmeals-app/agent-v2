@@ -34,6 +34,7 @@ import {
   getAgentById,
   parseUploadedInstructionFile,
 } from '../utils/aiExecutiveTeam';
+import { apiFetch, parseJsonResponse } from '../utils/apiClient';
 import { generateSafeId } from '../utils/erpLogic';
 import { resolveSpeakingAgentId } from '../utils/speakingAgent';
 import { AudioWaveIndicator } from './AudioWaveIndicator';
@@ -418,20 +419,15 @@ export function AiProjectManagerPanel({
           setTranscribing(true);
           try {
             const audioBase64 = await blobToBase64(audioBlob);
-            const res = await fetch('/api/ai/transcribe', {
+            const res = await apiFetch('/api/ai/transcribe', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ audioBase64, mimeType }),
             });
-            const rawBody = await res.text();
-            let data: { transcript?: string; error?: string } = {};
-            try {
-              data = JSON.parse(rawBody) as { transcript?: string; error?: string };
-            } catch {
-              throw new Error(
-                'Voice transcription backend (/api/ai/transcribe) is not reachable on this host. Ensure the Node server is running with GEMINI_API_KEY.'
-              );
-            }
+            const data = await parseJsonResponse<{ transcript?: string; error?: string }>(
+              res,
+              '/api/ai/transcribe'
+            );
             if (!res.ok) {
               throw new Error(data.error || `Voice transcription failed (${res.status})`);
             }

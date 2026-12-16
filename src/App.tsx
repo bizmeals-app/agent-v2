@@ -26,6 +26,7 @@ import {
   checkIsUserAdmin,
   createCampaignDoc,
   createClientDoc,
+  createClientPortalDoc,
   createInviteDoc,
   createProjectDoc,
   createTaskDoc,
@@ -35,15 +36,18 @@ import {
   deleteProjectDoc,
   deleteTaskDoc,
   fetchOpenInviteById,
+  listClientPortalsForAdmin,
   loadWorkspaceFromFirestore,
   loadWorkspaceSettingsDoc,
   redeemInviteAtomically,
+  revokeClientPortalDoc,
   revokeInviteDoc,
   saveWorkspaceSettingsDoc,
   seedSampleDataToFirestore,
   subscribeWorkspaceRealtime,
   updateCampaignFields,
   updateClientFields,
+  updateClientPortalDoc,
   updateClientStage,
   updateProjectFields,
   updateProjectMilestones,
@@ -57,6 +61,7 @@ import {
   AutomationFlow,
   AutomationRunLog,
   AutomationTriggerType,
+  ClientPortalRecord,
   DailyTaskItem,
   InboundN8nEvent,
   LinkedInClientItem,
@@ -76,6 +81,13 @@ import {
   isModuleVisibleInNav,
   normalizeWorkspaceSettings,
 } from './utils/erpLogic';
+import {
+  buildClientPortalSnapshot,
+  computeExpiryIso,
+  evaluatePortalAccess,
+  generateSecurePortalToken,
+  PortalExpiryOption,
+} from './utils/clientPortalLogic';
 import {
   AgentActionExecutionResult,
   buildFullWorkspaceContextForAgent,
@@ -110,6 +122,7 @@ import {
 } from './components/AiProjectManagerPanel';
 import { AutomationsN8nView } from './components/AutomationsN8nView';
 import { CandidateOnboardingPortal } from './components/CandidateOnboardingPortal';
+import { ClientMilestonePortalView } from './components/ClientMilestonePortalView';
 import { ClientReportModal } from './components/ClientReportModal';
 import { ClientsMarketingView } from './components/ClientsMarketingView';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
@@ -131,6 +144,20 @@ const AUTOMATIONS_FLOWS_KEY = 'opspulse_automations_flows_v1';
 const AUTOMATIONS_LOGS_KEY = 'opspulse_automations_logs_v1';
 const AI_SPLIT_LAYOUT_KEY = 'opspulse_ai_split_layout_v1';
 const EXECUTIVE_TEAM_STORAGE_KEY = 'opspulse_executive_team_v1';
+const CLIENT_PORTALS_STORAGE_KEY = 'opspulse_client_portals_v1';
+
+function loadInitialClientPortals(): ClientPortalRecord[] {
+  try {
+    const raw = window.localStorage.getItem(CLIENT_PORTALS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as ClientPortalRecord[];
+    }
+  } catch {
+    // ignore corrupted local storage
+  }
+  return [];
+}
 
 function loadInitialExecutiveTeam(): ExecutiveTeamState {
   try {
@@ -308,6 +335,11 @@ function OpsPulseApp() {
   );
   const [activeOnboardingInvite, setActiveOnboardingInvite] =
     useState<OnboardingInviteItem | null>(null);
+  const [clientPortals, setClientPortals] = useState<ClientPortalRecord[]>(() =>
+    loadInitialClientPortals()
+  );
+  const [activeClientPortalToken, setActiveClientPortalToken] = useState<string | null>(null);
+  const [clientPortalIsPreview, setClientPortalIsPreview] = useState<boolean>(false);
 
   // Lifted AI Project Manager Agent & Executive Board state (survives tab switches and drawer close)
   const [agentMessages, setAgentMessages] = useState<AgentChatMessage[]>([]);
@@ -329,6 +361,7 @@ function OpsPulseApp() {
   const agentMessagesRef = useRef(agentMessages);
   const automationFlowsRef = useRef(automationFlows);
   const executiveTeamRef = useRef(executiveTeam);
+  const clientPortalsRef = useRef(clientPortals);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     workspaceRef.current = workspace;
@@ -339,6 +372,30 @@ function OpsPulseApp() {
   useEffect(() => {
     agentMessagesRef.current = agentMessages;
   }, [agentMessages]);
+  useEffect(() => {
+    clientPortalsRef.current = clientPortals;
+    try {
+      window.localStorage.setItem(CLIENT_PORTALS_STORAGE_KEY, JSON.stringify(clientPortals));
+    } catch {
+      // ignore storage errors
+    }
+  }, [clientPortals]);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CLIENT_PORTALS_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setClientPortals(parsed as ClientPortalRecord[]);
+          }
+        } catch {
+          // ignore malformed storage sync
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   useEffect(() => {
     executiveTeamRef.current = executiveTeam;
     try {
@@ -407,9 +464,15 @@ function OpsPulseApp() {
     }, 3200);
   };
 
-  // Detect ?invite=<id> query parameter for candidate self-onboarding links
+  // Detect ?invite=<id> or ?clientPortal=<token> query parameters on load
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const portalParam = params.get('clientPortal');
+    if (portalParam) {
+      setActiveClientPortalToken(portalParam.trim());
+      setClientPortalIsPreview(false);
+      return;
+    }
     const inviteParam = params.get('invite');
     if (inviteParam) {
       const localMatch = workspace.invites.find((i) => i.id === inviteParam);
@@ -445,13 +508,17 @@ function OpsPulseApp() {
       try {
         const adminFlag = await checkIsUserAdmin(user.uid, user.email);
         setIsAdminAccount(adminFlag);
-        const [remote, remoteSettings] = await Promise.all([
+        const [remote, remoteSettings, remotePortals] = await Promise.all([
           loadWorkspaceFromFirestore(user.uid, adminFlag),
           loadWorkspaceSettingsDoc(),
+          adminFlag ? listClientPortalsForAdmin().catch(() => []) : Promise.resolve([]),
         ]);
         setWorkspace(remote);
         if (remoteSettings) {
           setSettings(remoteSettings);
+        }
+        if (adminFlag && remotePortals.length > 0) {
+          setClientPortals(remotePortals);
         }
         setIsLiveCloud(true);
 
@@ -768,6 +835,126 @@ function OpsPulseApp() {
     });
   };
 
+  const syncActivePortalsForProject = async (
+    updatedProject: ProjectItem,
+    tasksSnapshot: DailyTaskItem[] = workspaceRef.current.tasks
+  ) => {
+    const matchingActive = clientPortalsRef.current.filter(
+      (p) => p.projectId === updatedProject.id && evaluatePortalAccess(p).allowed
+    );
+    if (matchingActive.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const refreshedByToken = new Map<string, ClientPortalRecord>();
+    for (const portal of matchingActive) {
+      const refreshed = buildClientPortalSnapshot({
+        project: updatedProject,
+        tasks: tasksSnapshot,
+        businessName: settingsRef.current.businessName,
+        token: portal.token,
+        ownerId: portal.ownerId,
+        label: portal.label,
+        showTeamNames: portal.showTeamNames,
+        active: portal.active,
+        expiresAtIso: portal.expiresAtIso,
+        createdAtIso: portal.createdAtIso,
+        nowIso,
+      });
+      refreshedByToken.set(portal.token, refreshed);
+    }
+
+    setClientPortals((prev) => prev.map((p) => refreshedByToken.get(p.token) || p));
+
+    if (isLiveCloud) {
+      await Promise.all(
+        Array.from(refreshedByToken.values()).map((rec) =>
+          updateClientPortalDoc(rec).catch(() => undefined)
+        )
+      );
+    }
+  };
+
+  const handleGeneratePortalLink = async (params: {
+    projectId: string;
+    label: string;
+    expiryDays: PortalExpiryOption;
+    showTeamNames: boolean;
+  }): Promise<ClientPortalRecord | null> => {
+    const project = workspaceRef.current.projects.find((p) => p.id === params.projectId);
+    if (!project) return null;
+
+    const token = generateSecurePortalToken();
+    const now = new Date();
+    const record = buildClientPortalSnapshot({
+      project,
+      tasks: workspaceRef.current.tasks,
+      businessName: settingsRef.current.businessName,
+      token,
+      ownerId: authUser?.uid || project.ownerId || 'usr_admin_01',
+      label: params.label,
+      showTeamNames: params.showTeamNames,
+      active: true,
+      expiresAtIso: computeExpiryIso(params.expiryDays, now),
+      createdAtIso: now.toISOString(),
+      nowIso: now.toISOString(),
+    });
+
+    if (isLiveCloud) {
+      await createClientPortalDoc(record);
+    }
+    setClientPortals((prev) => [record, ...prev]);
+    showToast('Secure client portal link generated.');
+    return record;
+  };
+
+  const handleRevokePortalLink = async (token: string) => {
+    if (isLiveCloud) {
+      await revokeClientPortalDoc(token);
+    }
+    const nowIso = new Date().toISOString();
+    setClientPortals((prev) =>
+      prev.map((p) => (p.token === token ? { ...p, active: false, updatedAtIso: nowIso } : p))
+    );
+    showToast('Client portal access token revoked.');
+  };
+
+  const handleRotatePortalLink = async (oldToken: string): Promise<ClientPortalRecord | null> => {
+    const existing = clientPortalsRef.current.find((p) => p.token === oldToken);
+    if (!existing) return null;
+    const project = workspaceRef.current.projects.find((p) => p.id === existing.projectId);
+    if (!project) return null;
+
+    const newToken = generateSecurePortalToken();
+    const nowIso = new Date().toISOString();
+    const replacement = buildClientPortalSnapshot({
+      project,
+      tasks: workspaceRef.current.tasks,
+      businessName: settingsRef.current.businessName,
+      token: newToken,
+      ownerId: authUser?.uid || existing.ownerId || 'usr_admin_01',
+      label: existing.label,
+      showTeamNames: existing.showTeamNames,
+      active: true,
+      expiresAtIso: existing.expiresAtIso,
+      createdAtIso: nowIso,
+      nowIso,
+    });
+
+    if (isLiveCloud) {
+      await createClientPortalDoc(replacement);
+      await revokeClientPortalDoc(oldToken);
+    }
+
+    setClientPortals((prev) => [
+      replacement,
+      ...prev.map((p) =>
+        p.token === oldToken ? { ...p, active: false, updatedAtIso: nowIso } : p
+      ),
+    ]);
+    showToast('Access token rotated — previous link revoked.');
+    return replacement;
+  };
+
   const handleToggleSopStep = async (projectId: string, stepId: string) => {
     const proj = workspace.projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -775,12 +962,12 @@ function OpsPulseApp() {
       s.id === stepId ? { ...s, completed: !s.completed } : s
     );
     if (isLiveCloud) await updateProjectSopSteps(projectId, nextSteps);
+    const updatedProj: ProjectItem = { ...proj, sopSteps: nextSteps };
     setWorkspace((prev) => ({
       ...prev,
-      projects: prev.projects.map((p) =>
-        p.id === projectId ? { ...p, sopSteps: nextSteps } : p
-      ),
+      projects: prev.projects.map((p) => (p.id === projectId ? updatedProj : p)),
     }));
+    void syncActivePortalsForProject(updatedProj);
   };
 
   const handleAddSopStep = async (projectId: string, title: string, ownerRole: string) => {
@@ -791,12 +978,12 @@ function OpsPulseApp() {
       { id: generateSafeId('sop'), title, ownerRole, completed: false },
     ];
     if (isLiveCloud) await updateProjectSopSteps(projectId, nextSteps);
+    const updatedProj: ProjectItem = { ...proj, sopSteps: nextSteps };
     setWorkspace((prev) => ({
       ...prev,
-      projects: prev.projects.map((p) =>
-        p.id === projectId ? { ...p, sopSteps: nextSteps } : p
-      ),
+      projects: prev.projects.map((p) => (p.id === projectId ? updatedProj : p)),
     }));
+    void syncActivePortalsForProject(updatedProj);
     showToast('SOP step added.');
   };
 
@@ -805,19 +992,25 @@ function OpsPulseApp() {
     if (!proj) return;
     const merged = [...proj.sopSteps, ...steps].slice(0, 30);
     if (isLiveCloud) await updateProjectSopSteps(projectId, merged);
+    const updatedProj: ProjectItem = { ...proj, sopSteps: merged };
     setWorkspace((prev) => ({
       ...prev,
-      projects: prev.projects.map((p) => (p.id === projectId ? { ...p, sopSteps: merged } : p)),
+      projects: prev.projects.map((p) => (p.id === projectId ? updatedProj : p)),
     }));
+    void syncActivePortalsForProject(updatedProj);
     showToast(`Added ${steps.length} AI-generated SOP steps to ${proj.name}.`);
   };
 
   const handleUpdateProjectStatus = async (projectId: string, status: ProjectItem['status']) => {
     if (isLiveCloud) await updateProjectStatus(projectId, status);
+    const proj = workspaceRef.current.projects.find((p) => p.id === projectId);
     setWorkspace((prev) => ({
       ...prev,
       projects: prev.projects.map((p) => (p.id === projectId ? { ...p, status } : p)),
     }));
+    if (proj) {
+      void syncActivePortalsForProject({ ...proj, status });
+    }
   };
 
   const handleUpdateProject = async (
@@ -837,10 +1030,14 @@ function OpsPulseApp() {
     >
   ) => {
     if (isLiveCloud) await updateProjectFields(projectId, updates);
+    const proj = workspaceRef.current.projects.find((p) => p.id === projectId);
     setWorkspace((prev) => ({
       ...prev,
       projects: prev.projects.map((p) => (p.id === projectId ? { ...p, ...updates } : p)),
     }));
+    if (proj) {
+      void syncActivePortalsForProject({ ...proj, ...updates });
+    }
     showToast('Project details updated.');
   };
 
@@ -860,12 +1057,12 @@ function OpsPulseApp() {
     if (!proj) return;
     const updatedSteps = proj.sopSteps.filter((s) => s.id !== stepId);
     if (isLiveCloud) await updateProjectSopSteps(projectId, updatedSteps);
+    const updatedProj: ProjectItem = { ...proj, sopSteps: updatedSteps };
     setWorkspace((prev) => ({
       ...prev,
-      projects: prev.projects.map((p) =>
-        p.id === projectId ? { ...p, sopSteps: updatedSteps } : p
-      ),
+      projects: prev.projects.map((p) => (p.id === projectId ? updatedProj : p)),
     }));
+    void syncActivePortalsForProject(updatedProj);
     showToast('SOP step removed.');
   };
 
@@ -875,12 +1072,16 @@ function OpsPulseApp() {
   ) => {
     const cleanMilestones = milestones.slice(0, 30);
     if (isLiveCloud) await updateProjectMilestones(projectId, cleanMilestones);
+    const proj = workspaceRef.current.projects.find((p) => p.id === projectId);
     setWorkspace((prev) => ({
       ...prev,
       projects: prev.projects.map((p) =>
         p.id === projectId ? { ...p, milestones: cleanMilestones } : p
       ),
     }));
+    if (proj) {
+      void syncActivePortalsForProject({ ...proj, milestones: cleanMilestones });
+    }
     showToast('Project milestone timeline updated.');
   };
 
@@ -927,10 +1128,21 @@ function OpsPulseApp() {
   ) => {
     if (isLiveCloud) await updateTaskFields(taskId, updates);
     const existingTask = workspaceRef.current.tasks.find((t) => t.id === taskId);
+    const nextTasks = workspaceRef.current.tasks.map((t) =>
+      t.id === taskId ? { ...t, ...updates } : t
+    );
     setWorkspace((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, ...updates } : t)),
     }));
+    if (existingTask) {
+      const parentProj = workspaceRef.current.projects.find(
+        (p) => p.id === existingTask.projectId
+      );
+      if (parentProj) {
+        void syncActivePortalsForProject(parentProj, nextTasks);
+      }
+    }
     if (updates.status === 'completed') {
       showToast('Completed work & finish proof automatically recorded.');
       triggerAutomationsForEvent('task.completed', {
@@ -1398,7 +1610,42 @@ function OpsPulseApp() {
       activeAudioRef.current.src = '';
       activeAudioRef.current = null;
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore speech synthesis cancellation errors
+      }
+    }
     setSpeakingMessageId(null);
+  };
+
+  const speakWithBrowserFallback = (id: string, cleanText: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setSpeakingMessageId((prev) => (prev === id ? null : prev));
+      return false;
+    }
+    try {
+      const utterance = new SpeechSynthesisUtterance(cleanText.slice(0, 900));
+      const voices = window.speechSynthesis.getVoices();
+      const preferred =
+        voices.find((v) => /en/i.test(v.lang) && /female|samantha|victoria|google us english|zira/i.test(v.name)) ||
+        voices.find((v) => /en/i.test(v.lang));
+      if (preferred) utterance.voice = preferred;
+      utterance.rate = 0.98;
+      utterance.onend = () => {
+        setSpeakingMessageId((prev) => (prev === id ? null : prev));
+      };
+      utterance.onerror = () => {
+        setSpeakingMessageId((prev) => (prev === id ? null : prev));
+      };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+      return true;
+    } catch {
+      setSpeakingMessageId((prev) => (prev === id ? null : prev));
+      return false;
+    }
   };
 
   const handleSpeakMessage = async (
@@ -1427,13 +1674,28 @@ function OpsPulseApp() {
         }),
       });
       const rawBody = await res.text();
-      let data: { audioBase64?: string; mimeType?: string; error?: string } = {};
+      let data: {
+        audioBase64?: string;
+        mimeType?: string;
+        error?: string;
+        fallbackToBrowserSpeech?: boolean;
+      } = {};
       try {
-        data = JSON.parse(rawBody) as { audioBase64?: string; mimeType?: string; error?: string };
+        data = JSON.parse(rawBody) as {
+          audioBase64?: string;
+          mimeType?: string;
+          error?: string;
+          fallbackToBrowserSpeech?: boolean;
+        };
       } catch {
         throw new Error(
-          'AI backend (/api/ai/tts) is not reachable on this host. Run the Node server (npm start) with GEMINI_API_KEY configured.'
+          'AI backend (/api/ai/tts) is not reachable on this host. Ensure Vercel Functions are deployed with GEMINI_API_KEY configured.'
         );
+      }
+      if (data.fallbackToBrowserSpeech) {
+        if (speakWithBrowserFallback(id, clean)) {
+          return;
+        }
       }
       if (!res.ok || !data.audioBase64) {
         throw new Error(data.error || `Voice synthesis failed (${res.status})`);
@@ -1637,7 +1899,7 @@ function OpsPulseApp() {
         };
       } catch {
         throw new Error(
-          'AI backend (/api/ai/agent) is not reachable on this live host. Deploy as a Node web service (npm run build && npm start) with GEMINI_API_KEY set in environment variables.'
+          'AI backend (/api/ai/agent) is not reachable on this host. Push the latest api/index.ts & vercel.json, add GEMINI_API_KEY in Vercel Environment Variables, and redeploy.'
         );
       }
       if (!res.ok) {
@@ -1769,6 +2031,26 @@ function OpsPulseApp() {
     setWorkspaceLaunchTarget(target);
     setActiveModule('sheets');
   };
+
+  // Standalone Tokenized Client Milestone Portal View
+  if (activeClientPortalToken) {
+    const localPortalRecord =
+      clientPortals.find((p) => p.token === activeClientPortalToken) || null;
+    return (
+      <ClientMilestonePortalView
+        token={activeClientPortalToken}
+        localRecord={localPortalRecord}
+        isAdminPreview={clientPortalIsPreview}
+        onExitPortal={() => {
+          setActiveClientPortalToken(null);
+          setClientPortalIsPreview(false);
+          if (window.location.search.includes('clientPortal=')) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
 
   // Standalone Candidate Self-Onboarding Route View
   if (activeOnboardingInvite) {
@@ -2332,10 +2614,19 @@ function OpsPulseApp() {
           initialProjectId={reportProjectId}
           tasks={workspace.tasks}
           clients={workspace.clients}
+          clientPortals={clientPortals}
           businessName={settings.businessName}
           currencyCode={settings.currencyCode}
           onClose={() => setReportProjectId(null)}
           onPitchNextProject={handlePitchNextProject}
+          onGeneratePortalLink={handleGeneratePortalLink}
+          onRevokePortalLink={handleRevokePortalLink}
+          onRotatePortalLink={handleRotatePortalLink}
+          onPreviewPortal={(token) => {
+            setReportProjectId(null);
+            setActiveClientPortalToken(token);
+            setClientPortalIsPreview(true);
+          }}
         />
       )}
 

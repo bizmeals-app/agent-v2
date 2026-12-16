@@ -125,11 +125,23 @@ export function AiAssistantView({
           context: summarizeWorkspaceForAi(workspace),
         }),
       });
-      const data = (await res.json()) as {
+      const rawBody = await res.text();
+      let data: {
         reply?: string;
         sopSteps?: Array<{ title: string; ownerRole: string; verificationHint?: string }>;
         error?: string;
-      };
+      } = {};
+      try {
+        data = JSON.parse(rawBody) as {
+          reply?: string;
+          sopSteps?: Array<{ title: string; ownerRole: string; verificationHint?: string }>;
+          error?: string;
+        };
+      } catch {
+        throw new Error(
+          'AI backend (/api/ai/assist) is not reachable on this host. Ensure Vercel Functions are deployed with GEMINI_API_KEY configured.'
+        );
+      }
       if (!res.ok) {
         throw new Error(data.error || `AI request failed (${res.status})`);
       }

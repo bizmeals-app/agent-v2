@@ -161,6 +161,38 @@ export interface OnboardingInviteItem {
   redeemedByUid?: string;
 }
 
+export interface ClientPortalDeliverable {
+  id: string;
+  title: string;
+  completedAt: string;
+  completionNotes?: string;
+  deliverableUrl?: string;
+  completedBy?: string;
+}
+
+export interface ClientPortalRecord {
+  token: string;
+  projectId: string;
+  businessName: string;
+  projectName: string;
+  clientName: string;
+  projectStatus: ProjectItem['status'];
+  leadName: string;
+  deadline: string;
+  description: string;
+  milestones: ProjectMilestone[];
+  sopCompleted: number;
+  sopTotal: number;
+  completedDeliverables: ClientPortalDeliverable[];
+  showTeamNames: boolean;
+  active: boolean;
+  label: string;
+  ownerId: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+  expiresAtIso?: string;
+}
+
 export interface WorkspaceState {
   projects: ProjectItem[];
   tasks: DailyTaskItem[];

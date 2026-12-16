@@ -546,6 +546,131 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ClientPortal": {
+      "title": "ClientPortal",
+      "description": "Tokenized, least-privilege client-facing milestone and deliverables snapshot synced in real time.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 28,
+          "maxLength": 64,
+          "pattern": "^cpr_[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "projectStatus": {
+          "type": "string",
+          "enum": ["planning", "active", "in_review", "completed"]
+        },
+        "leadName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "milestones": {
+          "type": "array",
+          "description": "Bounded list (max 30) of client-safe milestone objects."
+        },
+        "sopCompleted": {
+          "type": "number"
+        },
+        "sopTotal": {
+          "type": "number"
+        },
+        "completedDeliverables": {
+          "type": "array",
+          "description": "Bounded list (max 40) of verified completed deliverable summaries."
+        },
+        "showTeamNames": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "updatedAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "expiresAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "token",
+        "projectId",
+        "businessName",
+        "projectName",
+        "clientName",
+        "projectStatus",
+        "leadName",
+        "deadline",
+        "description",
+        "milestones",
+        "sopCompleted",
+        "sopTotal",
+        "completedDeliverables",
+        "showTeamNames",
+        "active",
+        "label",
+        "ownerId",
+        "createdAtIso",
+        "updatedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -580,6 +705,10 @@
     "/workspaceSettings/{settingsId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },
       "description": "Workspace branding, currency, module visibility, WhatsApp templates, and reusable work templates."
+    },
+    "/clientPortals/{token}": {
+      "schema": { "$ref": "#/entities/ClientPortal" },
+      "description": "Secure tokenized client portal snapshots for real-time milestone review."
     }
   }
 }

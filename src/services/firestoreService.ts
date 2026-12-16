@@ -20,6 +20,7 @@ import {
   OperationType,
 } from '../firebase';
 import {
+  ClientPortalRecord,
   DailyTaskItem,
   LinkedInClientItem,
   MarketingCampaignItem,
@@ -763,3 +764,101 @@ export async function saveWorkspaceSettingsDoc(
     handleFirestoreError(error, OperationType.WRITE, 'workspaceSettings/default');
   }
 }
+
+function serializeClientPortalPayload(record: ClientPortalRecord): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    token: record.token,
+    projectId: record.projectId,
+    businessName: record.businessName,
+    projectName: record.projectName,
+    clientName: record.clientName,
+    projectStatus: record.projectStatus,
+    leadName: record.leadName,
+    deadline: record.deadline,
+    description: record.description,
+    milestones: record.milestones.slice(0, 30),
+    sopCompleted: record.sopCompleted,
+    sopTotal: record.sopTotal,
+    completedDeliverables: record.completedDeliverables.slice(0, 40),
+    showTeamNames: record.showTeamNames,
+    active: record.active,
+    label: record.label,
+    ownerId: record.ownerId,
+    createdAtIso: record.createdAtIso,
+    updatedAtIso: record.updatedAtIso,
+  };
+  if (record.expiresAtIso) {
+    payload.expiresAtIso = record.expiresAtIso;
+  }
+  return payload;
+}
+
+export async function listClientPortalsForAdmin(): Promise<ClientPortalRecord[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'clientPortals'), limit(50)));
+    return snap.docs.map((d) => d.data() as ClientPortalRecord);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'clientPortals');
+  }
+}
+
+export async function createClientPortalDoc(record: ClientPortalRecord): Promise<void> {
+  try {
+    await setDoc(doc(db, 'clientPortals', record.token), {
+      ...serializeClientPortalPayload(record),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `clientPortals/${record.token}`);
+  }
+}
+
+export async function updateClientPortalDoc(record: ClientPortalRecord): Promise<void> {
+  const payload = serializeClientPortalPayload(record);
+  delete payload.token;
+  delete payload.projectId;
+  delete payload.ownerId;
+  delete payload.createdAtIso;
+  try {
+    await updateDoc(doc(db, 'clientPortals', record.token), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `clientPortals/${record.token}`);
+  }
+}
+
+export async function revokeClientPortalDoc(token: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'clientPortals', token), {
+      active: false,
+      updatedAtIso: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `clientPortals/${token}`);
+  }
+}
+
+export function subscribeClientPortalByToken(
+  token: string,
+  onData: (record: ClientPortalRecord | null) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'clientPortals', token),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(snap.data() as ClientPortalRecord);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+

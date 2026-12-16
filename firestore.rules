@@ -239,6 +239,51 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPortalToken(token) {
+      return token is string && token.size() >= 28 && token.size() <= 64 && token.matches('^cpr_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidClientPortal(data) {
+      return data.keys().hasAll([
+          'token', 'projectId', 'businessName', 'projectName', 'clientName',
+          'projectStatus', 'leadName', 'deadline', 'description', 'milestones',
+          'sopCompleted', 'sopTotal', 'completedDeliverables', 'showTeamNames',
+          'active', 'label', 'ownerId', 'createdAtIso', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token', 'projectId', 'businessName', 'projectName', 'clientName',
+          'projectStatus', 'leadName', 'deadline', 'description', 'milestones',
+          'sopCompleted', 'sopTotal', 'completedDeliverables', 'showTeamNames',
+          'active', 'label', 'ownerId', 'createdAtIso', 'updatedAtIso',
+          'expiresAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidPortalToken(data.token) &&
+        isValidId(data.projectId) &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80 &&
+        data.projectName is string && data.projectName.size() >= 2 && data.projectName.size() <= 140 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.projectStatus in ['planning', 'active', 'in_review', 'completed'] &&
+        data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 120 &&
+        data.deadline is string && data.deadline.size() <= 32 &&
+        data.description is string && data.description.size() <= 1200 &&
+        data.milestones is list && data.milestones.size() <= 30 &&
+        (data.milestones.size() == 0 || data.milestones[0] is map) &&
+        data.sopCompleted is number && data.sopCompleted >= 0 && data.sopCompleted <= 30 &&
+        data.sopTotal is number && data.sopTotal >= 0 && data.sopTotal <= 30 &&
+        data.completedDeliverables is list && data.completedDeliverables.size() <= 40 &&
+        (data.completedDeliverables.size() == 0 || data.completedDeliverables[0] is map) &&
+        data.showTeamNames is bool &&
+        data.active is bool &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+        isValidId(data.ownerId) &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 40 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() >= 10 && data.updatedAtIso.size() <= 40 &&
+        isValidOptionalString(data, 'expiresAtIso', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection 1: Admins ---
     match /admins/{adminId} {
       allow get: if isVerified() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
@@ -427,6 +472,33 @@ service cloud.firestore {
           'visibleModules', 'whatsappGreeting', 'whatsappFooter', 'workTemplates', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    // --- Collection 9: Secure Tokenized Client Milestone Portals ---
+    // Exact unguessable token get allowed when active; collection listing is strictly admin-only.
+    match /clientPortals/{token} {
+      allow get: if isValidPortalToken(token) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidPortalToken(token) && isValidClientPortal(incoming()) &&
+        incoming().token == token &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/projects/$(incoming().projectId));
+      allow update: if isAdmin() && isValidPortalToken(token) && isValidClientPortal(incoming()) &&
+        incoming().token == existing().token &&
+        incoming().projectId == existing().projectId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtIso == existing().createdAtIso &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'projectName', 'clientName', 'projectStatus', 'leadName',
+          'deadline', 'description', 'milestones', 'sopCompleted', 'sopTotal',
+          'completedDeliverables', 'showTeamNames', 'active', 'label',
+          'expiresAtIso', 'updatedAtIso', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidPortalToken(token);
     }
   }
 }

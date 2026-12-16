@@ -286,17 +286,135 @@ export const ADMIN_AGENT_TOOLS: FunctionDeclaration[] = [
       },
     },
   },
+  {
+    name: 'create_automation_flow',
+    description:
+      'Create and activate an automated Make.com or n8n workflow inside the Automations studio directly from a user prompt (e.g., auto-publish social media schedules, trigger WhatsApp alerts, log CRM leads to Google Sheets, or relay LinkedIn opportunities).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: 'Clear automation workflow name.' },
+        description: { type: Type.STRING, description: 'What the automation does end-to-end.' },
+        trigger: {
+          type: Type.STRING,
+          description:
+            'One of: project.created, task.assigned, task.submitted, task.completed, client.added, candidate.onboarded.',
+        },
+        conditionLabel: { type: Type.STRING, description: 'Optional filter condition description.' },
+        webhookUrl: {
+          type: Type.STRING,
+          description: 'Optional HTTPS Make.com or n8n webhook URL if provided by the user.',
+        },
+        actionSteps: {
+          type: Type.ARRAY,
+          description: 'Ordered automation steps to execute.',
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              type: {
+                type: Type.STRING,
+                description:
+                  'One of: n8n_webhook, whatsapp_followup, google_sheets_row, crm_followup, slack_or_email_notify.',
+              },
+              label: { type: Type.STRING },
+              configSummary: { type: Type.STRING },
+            },
+            required: ['type', 'label'],
+          },
+        },
+      },
+      required: ['name', 'trigger'],
+    },
+  },
+  {
+    name: 'launch_30day_social_plan',
+    description:
+      'Turn a social media, influencer, or omnichannel marketing prompt into a complete 30-day execution project with weekly milestones, creative/reels/posting SOPs, scheduled tasks assigned across team members, a marketing campaign tracker, and an optional Make.com/n8n auto-posting automation flow.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandOrClient: { type: Type.STRING, description: 'Brand, business, or client name.' },
+        businessSegment: {
+          type: Type.STRING,
+          description: 'e.g. D2C E-commerce, Startup, MSME, SMB, B2B SaaS, Local Retail, or Enterprise.',
+        },
+        campaignGoal: {
+          type: Type.STRING,
+          description: 'Primary goal (e.g., 3x ROAS sales, 50 B2B LinkedIn meetings, brand awareness & influencer reach).',
+        },
+        channels: {
+          type: Type.ARRAY,
+          description: 'Channels such as Instagram Reels, LinkedIn, Meta Ads, Google Ads, Influencers/UGC, WhatsApp, ChatGPT/AEO.',
+          items: { type: Type.STRING },
+        },
+        budget: { type: Type.NUMBER, description: 'Estimated monthly campaign budget.' },
+        startDate: { type: Type.STRING, description: 'Start date in YYYY-MM-DD format.' },
+        includeAutomationFlow: {
+          type: Type.BOOLEAN,
+          description: 'Set true to also create a ready-to-connect Make.com/n8n social scheduling & analytics automation flow.',
+        },
+        customContentPillars: {
+          type: Type.ARRAY,
+          description: 'Optional 3 to 5 specific content pillars, hooks, or campaign offers.',
+          items: { type: Type.STRING },
+        },
+      },
+      required: ['brandOrClient', 'campaignGoal'],
+    },
+  },
+  {
+    name: 'triage_linkedin_inbox_lead',
+    description:
+      'Analyze a LinkedIn inbox reply, connection outreach response, or partnership inquiry: add/update the contact in LinkedIn CRM, schedule a discovery meeting or follow-up task, and delegate specialist tasks to team members/agents.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        senderName: { type: Type.STRING, description: 'Prospect or partner full name.' },
+        company: { type: Type.STRING, description: 'Prospect company or brand name.' },
+        linkedinUrl: { type: Type.STRING, description: 'Optional LinkedIn profile URL.' },
+        email: { type: Type.STRING, description: 'Optional email address.' },
+        whatsappPhone: { type: Type.STRING, description: 'Optional phone/WhatsApp number.' },
+        stage: {
+          type: Type.STRING,
+          description: 'One of: outreach, qualified, proposal, active_client, retainer.',
+        },
+        monthlyValue: { type: Type.NUMBER, description: 'Estimated monthly deal value.' },
+        nextFollowUp: { type: Type.STRING, description: 'YYYY-MM-DD next follow-up or meeting date.' },
+        meetingTitle: { type: Type.STRING, description: 'Proposed meeting title if booking a call.' },
+        opportunitySummary: { type: Type.STRING, description: 'Key takeaway from their LinkedIn inbox message.' },
+        delegatedTasks: {
+          type: Type.ARRAY,
+          description: 'Actionable tasks to assign to team members/agents for this opportunity.',
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              assigneeName: { type: Type.STRING },
+              priority: { type: Type.STRING, description: 'low, medium, high, or urgent.' },
+              dueDate: { type: Type.STRING },
+              guidance: { type: Type.STRING },
+            },
+            required: ['title'],
+          },
+        },
+      },
+      required: ['senderName', 'company'],
+    },
+  },
 ];
 
 export const AGENT_SYSTEM_INSTRUCTION = `ERP Action & Conversation Rules:
 1. SPEAK LIKE A REAL HUMAN, NEVER LIKE A CORPORATE BOT:
    - Keep replies short, simple, warm, and natural — 1 to 3 short everyday sentences by default (20–55 words).
-   - Do NOT dump walls of text, corporate buzzwords ("seamless execution", "peak performance", "synergy", "masterpiece", "operational workflow"), long headings, or bullet lists unless the founder specifically asks for a full breakdown, checklist, or detailed plan.
+   - Do NOT dump walls of text, corporate buzzwords ("seamless execution", "peak performance", "synergy", "masterpiece", "operational workflow"), long headings, or bullet lists unless the founder specifically asks for a full breakdown, checklist, or detailed strategy.
    - Talk naturally like a real, caring person sitting right across the table—calm, warm, simple, clear, and easy to read or hear aloud.
 2. TAKE REAL ACTION WHEN ASKED:
-   - Whenever the founder asks to create, add, set up, launch, assign, update, approve, delete, onboard, or customize anything in the ERP, ALWAYS call the exact tool(s) immediately in this turn.
-   - NEVER say you created, saved, or assigned something unless you actually called the tool in this same turn.
-   - When creating a new project from a brief idea, infer sensible defaults (active status, realistic budget & 14–30 day deadline, 3–5 practical SOP steps, 2–4 tasks matched to real names in \`teamMembers\`), call \`create_project_with_setup\`, and then confirm simply and warmly in 1–2 plain sentences without listing every single field back.
+   - Whenever the founder asks to create, add, set up, launch, assign, automate, plan a 30-day social media campaign, triage a LinkedIn inbox lead, update, approve, delete, onboard, or customize anything in the ERP, ALWAYS call the exact tool(s) immediately in this turn.
+   - Use \`launch_30day_social_plan\` for 30-day social media, reels, influencer, or omnichannel marketing plans.
+   - Use \`create_automation_flow\` whenever the founder asks to set up an n8n or Make.com automation from a prompt.
+   - Use \`triage_linkedin_inbox_lead\` whenever the founder shares a LinkedIn inbox message, outreach reply, or lead opportunity to track and delegate.
+   - NEVER say you created, saved, automated, or assigned something unless you actually called the tool in this same turn.
+   - When creating a new project from a brief idea, infer sensible defaults (active status, realistic budget & 14–30 day deadline, 3–5 practical SOP steps, 2–4 tasks matched to real names in \`teamMembers\`), call \`create_project_with_setup\`, and confirm simply and warmly in 1–2 plain sentences.
 3. For casual greetings, emotional check-ins, or simple questions, just reply warmly and naturally in 1–3 short human sentences—no forced ERP dumps or unnecessary tool calls.`;
 
 export interface ServerToolCallSummaryInput {
@@ -403,6 +521,27 @@ export function buildExecutiveActionSummary(toolCalls: ServerToolCallSummaryInpu
       case 'navigate_admin_view': {
         const mod = typeof a.module === 'string' ? a.module.trim() : 'that section';
         parts.push(`opened ${mod}`);
+        break;
+      }
+      case 'create_automation_flow': {
+        const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim() : 'your automation flow';
+        parts.push(`created and activated the "${name}" Make/n8n automation`);
+        break;
+      }
+      case 'launch_30day_social_plan': {
+        const brand =
+          typeof a.brandOrClient === 'string' && a.brandOrClient.trim()
+            ? a.brandOrClient.trim()
+            : 'your brand';
+        parts.push(`launched a full 30-day social media & growth plan for ${brand} with weekly milestones, tasks, and campaign tracking`);
+        break;
+      }
+      case 'triage_linkedin_inbox_lead': {
+        const sender =
+          typeof a.senderName === 'string' && a.senderName.trim()
+            ? a.senderName.trim()
+            : 'your LinkedIn contact';
+        parts.push(`added ${sender} from your LinkedIn inbox to CRM and delegated the follow-up tasks`);
         break;
       }
       default:

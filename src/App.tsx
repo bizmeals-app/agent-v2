@@ -196,18 +196,29 @@ function loadInitialSplitLayout(): SplitLayoutPrefs {
 }
 
 function loadInitialAutomationFlows(): AutomationFlow[] {
+  const defaults = createDefaultAutomationFlows();
   try {
     const raw = window.localStorage.getItem(AUTOMATIONS_FLOWS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
-        return parsed as AutomationFlow[];
+        const stored = parsed as AutomationFlow[];
+        const socialDefault = defaults.find((d) => d.id === 'auto_social_30day_publisher');
+        if (
+          socialDefault &&
+          !window.localStorage.getItem('opspulse_social_flow_seeded_v1') &&
+          !stored.some((f) => f.id === socialDefault.id)
+        ) {
+          window.localStorage.setItem('opspulse_social_flow_seeded_v1', '1');
+          return [socialDefault, ...stored];
+        }
+        return stored;
       }
     }
   } catch {
     // ignore storage errors
   }
-  return createDefaultAutomationFlows();
+  return defaults;
 }
 
 function loadInitialAutomationLogs(): AutomationRunLog[] {
@@ -1560,6 +1571,72 @@ function OpsPulseApp() {
             }
             break;
           }
+          case 'create_automation_flow': {
+            setAutomationFlows((prev) =>
+              prev.some((existing) => existing.id === p.flow.id) ? prev : [p.flow, ...prev]
+            );
+            break;
+          }
+          case 'launch_30day_social_plan': {
+            if (isLiveCloud) {
+              await createProjectDoc(p.project);
+            }
+            setWorkspace((prev) => ({
+              ...prev,
+              projects: prev.projects.some((item) => item.id === p.project.id)
+                ? prev.projects
+                : [p.project, ...prev.projects],
+            }));
+            setSelectedProjectId(p.project.id);
+
+            const savedTasks: DailyTaskItem[] = [];
+            for (const task of p.tasks) {
+              try {
+                if (isLiveCloud) {
+                  await createTaskDoc(task);
+                }
+                savedTasks.push(task);
+              } catch (taskErr) {
+                console.error('Failed to record 30-day social task:', task.title, taskErr);
+              }
+            }
+            if (savedTasks.length > 0) {
+              setWorkspace((prev) => ({
+                ...prev,
+                tasks: [
+                  ...savedTasks.filter(
+                    (st) => !prev.tasks.some((existing) => existing.id === st.id)
+                  ),
+                  ...prev.tasks,
+                ],
+              }));
+            }
+            await handleCreateCampaign(p.campaign);
+            if (p.flow) {
+              const newFlow = p.flow;
+              setAutomationFlows((prev) =>
+                prev.some((existing) => existing.id === newFlow.id) ? prev : [newFlow, ...prev]
+              );
+            }
+            triggerAutomationsForEvent('project.created', {
+              id: p.project.id,
+              name: p.project.name,
+              clientName: p.project.clientName,
+              budget: p.project.budget,
+              deadline: p.project.deadline,
+              leadName: p.project.leadName,
+              taskCount: savedTasks.length,
+              source: '30-Day Social Media Orchestrator',
+            });
+            break;
+          }
+          case 'triage_linkedin_inbox_lead': {
+            await handleCreateClient(p.client);
+            for (const task of p.tasks) {
+              await handleCreateTask(task);
+            }
+            break;
+          }
         }
         results.push({
           actionId: action.id,
@@ -2503,9 +2580,12 @@ function OpsPulseApp() {
                 <ClientsMarketingView
                   clients={workspace.clients}
                   campaigns={workspace.campaigns}
+                  projects={workspace.projects}
+                  teamMembers={workspace.teamMembers}
                   ownerId={ownerId}
                   currencyCode={settings.currencyCode}
                   onCreateClient={handleCreateClient}
+                  onCreateTask={handleCreateTask}
                   onUpdateClientStage={handleUpdateClientStage}
                   onUpdateClient={handleUpdateClient}
                   onDeleteClient={handleDeleteClient}
@@ -2564,6 +2644,7 @@ function OpsPulseApp() {
                   }}
                   onTestRunFlow={(flow) => executeSingleAutomationFlow(flow, undefined, true)}
                   onApplyInboundEvent={handleApplyInboundN8nEvent}
+                  onOpenAiPrompt={() => setAgentDrawerOpen(true)}
                 />
               )}
 

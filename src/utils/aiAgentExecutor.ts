@@ -1,11 +1,16 @@
 import {
   AdminModule,
+  AutomationActionType,
+  AutomationFlow,
+  AutomationStep,
+  AutomationTriggerType,
   CurrencyCode,
   DailyTaskItem,
   LinkedInClientItem,
   MarketingCampaignItem,
   OnboardingInviteItem,
   ProjectItem,
+  ProjectMilestone,
   SopStep,
   TeamMemberItem,
   UserRole,
@@ -32,7 +37,10 @@ export type AgentToolName =
   | 'add_team_member'
   | 'create_candidate_invite_link'
   | 'update_workspace_customization'
-  | 'navigate_admin_view';
+  | 'navigate_admin_view'
+  | 'create_automation_flow'
+  | 'launch_30day_social_plan'
+  | 'triage_linkedin_inbox_lead';
 
 export interface RawAgentToolCall {
   id?: string;
@@ -102,7 +110,20 @@ export interface PlannedAgentBundle {
           patch: Partial<WorkspaceSettings>;
           newTemplate?: WorkTemplateItem;
         }
-      | { kind: 'navigate_admin_view'; module?: AdminModule; openReportProjectId?: string };
+      | { kind: 'navigate_admin_view'; module?: AdminModule; openReportProjectId?: string }
+      | { kind: 'create_automation_flow'; flow: AutomationFlow }
+      | {
+          kind: 'launch_30day_social_plan';
+          project: ProjectItem;
+          tasks: DailyTaskItem[];
+          campaign: MarketingCampaignItem;
+          flow?: AutomationFlow;
+        }
+      | {
+          kind: 'triage_linkedin_inbox_lead';
+          client: LinkedInClientItem;
+          tasks: DailyTaskItem[];
+        };
   }>;
   warnings: string[];
 }
@@ -141,11 +162,17 @@ function resolveTeamMember(
     return members.find((m) => m.role !== 'admin') || members[0];
   }
   return (
-    members.find((m) => m.userId.toLowerCase() === clean || m.id.toLowerCase() === clean) ||
-    members.find((m) => m.fullName.toLowerCase() === clean) ||
-    members.find((m) => m.fullName.toLowerCase().includes(clean)) ||
-    members.find((m) => clean.includes(m.fullName.toLowerCase().split(' ')[0])) ||
-    members.find((m) => `${m.role} ${m.department} ${m.skills}`.toLowerCase().includes(clean)) ||
+    members.find(
+      (m) =>
+        (m.userId || '').toLowerCase() === clean ||
+        (m.id || '').toLowerCase() === clean
+    ) ||
+    members.find((m) => (m.fullName || '').toLowerCase() === clean) ||
+    members.find((m) => (m.fullName || '').toLowerCase().includes(clean)) ||
+    members.find((m) => clean.includes((m.fullName || '').toLowerCase().split(' ')[0])) ||
+    members.find((m) =>
+      `${m.role || ''} ${m.department || ''} ${m.skills || ''}`.toLowerCase().includes(clean)
+    ) ||
     members.find((m) => m.role !== 'admin') ||
     members[0]
   );
@@ -967,6 +994,463 @@ export function normalizeAndPlanAgentActions(
         break;
       }
 
+      case 'create_automation_flow': {
+        const flowName = asCleanString(args.name, 120) || 'Automated Make / n8n Workflow';
+        const validTriggers = new Set<AutomationTriggerType>([
+          'project.created',
+          'task.assigned',
+          'task.submitted',
+          'task.completed',
+          'client.added',
+          'candidate.onboarded',
+        ]);
+        const validActionTypes = new Set<AutomationActionType>([
+          'n8n_webhook',
+          'whatsapp_followup',
+          'google_sheets_row',
+          'crm_followup',
+          'slack_or_email_notify',
+        ]);
+        const rawTrigger = asCleanString(args.trigger, 40) as AutomationTriggerType;
+        const trigger: AutomationTriggerType = validTriggers.has(rawTrigger)
+          ? rawTrigger
+          : 'task.assigned';
+        const webhookUrl = asSafeHttpUrl(args.webhookUrl, 260) || '';
+        const rawSteps = Array.isArray(args.actionSteps)
+          ? args.actionSteps
+          : Array.isArray(args.actionTypes)
+            ? args.actionTypes.map((t) => ({ type: t }))
+            : [];
+        const steps: AutomationStep[] = rawSteps
+          .slice(0, 6)
+          .map((st) => {
+            const obj =
+              typeof st === 'string'
+                ? { type: st }
+                : st && typeof st === 'object'
+                  ? (st as Record<string, unknown>)
+                  : {};
+            const rawType = asCleanString(obj.type, 40) as AutomationActionType;
+            const type: AutomationActionType = validActionTypes.has(rawType)
+              ? rawType
+              : 'n8n_webhook';
+            return {
+              id: generateSafeId('stp'),
+              type,
+              label: asCleanString(obj.label, 90) || 'Execute Automation Step',
+              configSummary:
+                asCleanString(obj.configSummary, 180) ||
+                'Dispatches structured ERP payload to Make.com / n8n endpoint',
+            };
+          });
+        if (steps.length === 0) {
+          steps.push(
+            {
+              id: generateSafeId('stp'),
+              type: 'n8n_webhook',
+              label: 'Trigger Make.com / n8n Webhook',
+              configSummary: 'Send real-time ERP JSON payload to your external scenario',
+            },
+            {
+              id: generateSafeId('stp'),
+              type: 'google_sheets_row',
+              label: 'Track Run in Google Sheets',
+              configSummary: 'Log event execution & growth metrics automatically',
+            }
+          );
+        }
+
+        const flow: AutomationFlow = {
+          id: generateSafeId('auto'),
+          name: flowName,
+          description:
+            asCleanString(args.description, 420) ||
+            `Automated workflow created from founder prompt for ${trigger}.`,
+          trigger,
+          conditionLabel: asCleanString(args.conditionLabel, 120) || 'All matching events',
+          n8nWebhookUrl: webhookUrl,
+          active: true,
+          steps,
+          runCount: 0,
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+
+        actions.push({
+          id: actionId,
+          toolName: 'create_automation_flow',
+          summary: `Create & activate automation "${flow.name}"`,
+          details: `Trigger: ${flow.trigger} · ${flow.steps.length} steps · ${webhookUrl ? 'Live webhook attached' : 'Ready for Make.com / n8n webhook URL'}`,
+          targetModule: 'automations',
+          payload: { kind: 'create_automation_flow', flow },
+        });
+        break;
+      }
+
+      case 'launch_30day_social_plan': {
+        const brand =
+          asCleanString(args.brandOrClient ?? args.brandName, 100) || 'Brand Growth';
+        const segment = asCleanString(args.businessSegment, 60) || 'D2C / SMB Growth';
+        const goal =
+          asCleanString(args.campaignGoal ?? args.primaryGoal, 240) ||
+          '30-day multi-channel social media growth, reels engagement & lead conversion';
+        const rawChannels = Array.isArray(args.channels)
+          ? args.channels.map((c) => asCleanString(c, 40)).filter(Boolean)
+          : [];
+        const channels =
+          rawChannels.length > 0
+            ? rawChannels
+            : ['Instagram Reels', 'LinkedIn', 'Meta Ads', 'Influencers & UGC', 'WhatsApp'];
+        const pillars = Array.isArray(args.customContentPillars)
+          ? args.customContentPillars.map((c) => asCleanString(c, 80)).filter(Boolean)
+          : [];
+
+        const startIso = asSafeDate(args.startDate, 0);
+        const startMs = Date.parse(`${startIso}T12:00:00Z`) || Date.now();
+        const addDaysIso = (days: number) =>
+          new Date(startMs + days * 86400000).toISOString().slice(0, 10);
+
+        const budget = asPositiveNumber(args.budget ?? args.monthlyBudget, 4500);
+        const marketingLead =
+          resolveTeamMember(virtualMembers, 'marketing') ||
+          resolveTeamMember(virtualMembers, 'content') ||
+          resolveTeamMember(virtualMembers, '');
+        const creativeMember =
+          resolveTeamMember(virtualMembers, 'design') ||
+          resolveTeamMember(virtualMembers, 'freelancer') ||
+          marketingLead;
+        const opsMember =
+          resolveTeamMember(virtualMembers, 'ops') ||
+          resolveTeamMember(virtualMembers, 'field') ||
+          marketingLead;
+
+        const projectId = generateSafeId('proj');
+        const projectName = `${brand} — 30-Day Social & Omnichannel Growth Plan`;
+        const milestones: ProjectMilestone[] = [
+          {
+            id: generateSafeId('ms'),
+            title: 'Week 1: Brand Positioning, 30-Day Calendar & Influencer Shortlist',
+            dueDate: addDaysIso(7),
+            status: 'in_progress',
+            ownerName: marketingLead?.fullName || 'Ananya (CMO)',
+            notes: `Segment: ${segment}. Channels: ${channels.join(', ')}. ${pillars.length > 0 ? `Pillars: ${pillars.join(' · ')}` : 'Lock USP hooks & creator shortlist.'}`,
+          },
+          {
+            id: generateSafeId('ms'),
+            title: 'Week 2: Reels, Carousels, UGC Creatives & Paid Ads Launch',
+            dueDate: addDaysIso(14),
+            status: 'upcoming',
+            ownerName: creativeMember?.fullName || 'Creative Team',
+            notes: 'Edit & publish Batch 1 Reels/Shorts, carousels, and launch Meta/Google test sets.',
+          },
+          {
+            id: generateSafeId('ms'),
+            title: 'Week 3: Influencer Collabs, Retargeting & WhatsApp Conversion Flow',
+            dueDate: addDaysIso(21),
+            status: 'upcoming',
+            ownerName: marketingLead?.fullName || 'Ananya (CMO)',
+            notes: 'Activate creator whitelisting, comment-to-DM replies, and warm WhatsApp follow-up loop.',
+          },
+          {
+            id: generateSafeId('ms'),
+            title: 'Week 4: Full Growth Analytics, ROAS Audit & Month-2 Scale Plan',
+            dueDate: addDaysIso(30),
+            status: 'upcoming',
+            ownerName: opsMember?.fullName || 'Meera (COO)',
+            notes: 'Compile engagement, CPA/ROAS, ChatGPT/AEO visibility, and client handover report.',
+          },
+        ];
+
+        const sopSteps: SopStep[] = [
+          {
+            id: generateSafeId('sop'),
+            title: 'Audit USP, 5-Stage Awareness Funnel & Competitor Hooks (1950–2030 Framework)',
+            ownerRole: 'marketing_manager',
+            completed: false,
+          },
+          {
+            id: generateSafeId('sop'),
+            title: 'Approve 30-Day Content Calendar (Reels, LinkedIn Posts, Carousels & Stories)',
+            ownerRole: 'marketing_manager',
+            completed: false,
+          },
+          {
+            id: generateSafeId('sop'),
+            title: 'Produce & QA Short-Form Reels Editing, Subtitles & Thumbstop Visuals',
+            ownerRole: 'freelancer',
+            completed: false,
+          },
+          {
+            id: generateSafeId('sop'),
+            title: 'Source 15 Micro/Mid Influencers, Send Seeding Briefs & Negotiate UGC Rights',
+            ownerRole: 'marketing_manager',
+            completed: false,
+          },
+          {
+            id: generateSafeId('sop'),
+            title: 'Connect Make.com / n8n Auto-Scheduler & Meta/Google Pixel Conversion Tracking',
+            ownerRole: 'ops_manager',
+            completed: false,
+          },
+          {
+            id: generateSafeId('sop'),
+            title: 'Publish Weekly Engagement, ROAS & AEO/GEO Growth Scorecard',
+            ownerRole: 'marketing_manager',
+            completed: false,
+          },
+        ];
+
+        const assignedIds = Array.from(
+          new Set(
+            [marketingLead?.userId, creativeMember?.userId, opsMember?.userId].filter(
+              (x): x is string => Boolean(x)
+            )
+          )
+        );
+
+        const project: ProjectItem = {
+          id: projectId,
+          name: projectName.slice(0, 140),
+          clientName: brand,
+          category: 'marketing_launch',
+          status: 'active',
+          leadName: marketingLead?.fullName || 'Ananya (CMO)',
+          budget,
+          deadline: addDaysIso(30),
+          description: `${segment} 30-day growth sprint (${channels.join(', ')}). Goal: ${goal}.`,
+          ownerId,
+          assignedUserIds: assignedIds.slice(0, 25),
+          sopSteps,
+          milestones,
+        };
+
+        const taskTemplates: Array<{
+          title: string;
+          member: TeamMemberItem | undefined;
+          priority: DailyTaskItem['priority'];
+          dueOffset: number;
+          guidance: string;
+        }> = [
+          {
+            title: `Day 1–5: Build 30-Day Content Calendar & Viral Hooks (${brand})`,
+            member: marketingLead,
+            priority: 'urgent',
+            dueOffset: 4,
+            guidance: `Map 12 Reels, 12 LinkedIn/Carousel posts, and 6 conversion offers across ${channels.join(', ')} tailored for ${segment}.`,
+          },
+          {
+            title: `Day 6–12: Design Creatives & Edit Batch-1 Reels (6 Videos + Captions)`,
+            member: creativeMember,
+            priority: 'high',
+            dueOffset: 10,
+            guidance: 'Deliver vertical 9:16 Reels with 2-second visual hooks, kinetic captions, and brand CTA end-cards.',
+          },
+          {
+            title: `Day 8–16: Influencer Discovery, Outreach & Creator UGC Briefs`,
+            member: marketingLead,
+            priority: 'high',
+            dueOffset: 14,
+            guidance: `Shortlist 15 relevant ${segment} creators, pitch barter/paid collabs, and secure paid-ad whitelisting rights.`,
+          },
+          {
+            title: `Day 12–20: Launch Meta & Google Ads + WhatsApp Follow-Up Loop`,
+            member: opsMember,
+            priority: 'high',
+            dueOffset: 18,
+            guidance: 'Launch CBO creative tests, verify pixel/UTM tracking, and wire lead capture into WhatsApp & CRM.',
+          },
+          {
+            title: `Day 22–30: Compile 30-Day Growth Analytics, ROAS & Month-2 Roadmap`,
+            member: marketingLead,
+            priority: 'medium',
+            dueOffset: 29,
+            guidance: 'Report reach, engagement rate, leads, CPA/ROAS, and ChatGPT/AEO brand mentions for client review.',
+          },
+        ];
+
+        const tasks: DailyTaskItem[] = taskTemplates.map((tpl) => {
+          const m = tpl.member || virtualMembers[0];
+          return {
+            id: generateSafeId('tsk'),
+            title: tpl.title.slice(0, 180),
+            projectId,
+            projectName: project.name,
+            assigneeId: m?.userId || ownerId,
+            assigneeName: m?.fullName || 'Marketing Team',
+            assigneePhone: m?.whatsappPhone || '+15550100000',
+            priority: tpl.priority,
+            status: 'assigned',
+            dueDate: addDaysIso(tpl.dueOffset),
+            workNotes: `30-day social media execution sprint for ${brand} (${segment}).`,
+            guidance: tpl.guidance,
+            ownerId,
+          };
+        });
+
+        const primaryChannel: MarketingCampaignItem['channel'] = channels.some((c) =>
+          /meta|google|paid|ads/i.test(c)
+        )
+          ? 'paid_ads'
+          : channels.some((c) => /linkedin/i.test(c))
+            ? 'linkedin_outreach'
+            : channels.some((c) => /whatsapp/i.test(c))
+              ? 'whatsapp_broadcast'
+              : 'content_seo';
+
+        const campaign: MarketingCampaignItem = {
+          id: generateSafeId('cmp'),
+          name: `${brand} — 30-Day Omnichannel Social & Growth Sprint`.slice(0, 140),
+          channel: primaryChannel,
+          status: 'active',
+          budget,
+          leadsGenerated: 0,
+          ownerName: marketingLead?.fullName || 'Ananya (CMO)',
+          ownerId,
+        };
+
+        let flow: AutomationFlow | undefined;
+        if (args.includeAutomationFlow !== false) {
+          flow = {
+            id: generateSafeId('auto'),
+            name: `${brand} — 30-Day Social Auto-Publisher (Make/n8n)`.slice(0, 120),
+            description: `Automatically sends approved ${brand} Reels, creatives, and scheduled post payloads to Make.com / n8n for multi-channel publishing and Google Sheets growth tracking.`,
+            trigger: 'task.completed',
+            conditionLabel: `Project is ${brand} 30-Day Social Plan`,
+            n8nWebhookUrl: '',
+            active: true,
+            steps: [
+              {
+                id: generateSafeId('stp'),
+                type: 'n8n_webhook',
+                label: 'Send Approved Creative to Make.com / n8n',
+                configSummary: 'Dispatch caption, asset URL, scheduled date & platform tags',
+              },
+              {
+                id: generateSafeId('stp'),
+                type: 'google_sheets_row',
+                label: 'Log Scheduled Post & Analytics Row',
+                configSummary: 'Track publishing timestamp, channel & engagement KPIs in Sheets',
+              },
+              {
+                id: generateSafeId('stp'),
+                type: 'whatsapp_followup',
+                label: 'Notify Founder on Published Asset',
+                configSummary: 'Send confirmation link via WhatsApp once live',
+              },
+            ],
+            runCount: 0,
+            createdAt: startIso,
+          };
+        }
+
+        virtualProjects.unshift(project);
+        actions.push({
+          id: actionId,
+          toolName: 'launch_30day_social_plan',
+          summary: `Launch 30-day social & growth plan for "${brand}"`,
+          details: `4 weekly milestones · ${sopSteps.length} SOP gates · ${tasks.length} scheduled tasks · Campaign tracker${flow ? ' · Make/n8n auto-publisher flow' : ''}`,
+          targetModule: 'projects',
+          focusProjectId: project.id,
+          payload: {
+            kind: 'launch_30day_social_plan',
+            project,
+            tasks,
+            campaign,
+            flow,
+          },
+        });
+        break;
+      }
+
+      case 'triage_linkedin_inbox_lead': {
+        const senderName = asCleanString(args.senderName, 120) || 'LinkedIn Prospect';
+        const company = asCleanString(args.company, 120) || 'LinkedIn Account';
+        const rawStage = asCleanString(args.stage, 30) as LinkedInClientItem['stage'];
+        const stage: LinkedInClientItem['stage'] = validClientStages.has(rawStage)
+          ? rawStage
+          : 'qualified';
+        const nextFollowUp = asSafeDate(args.nextFollowUp, 2);
+        const monthlyValue = asPositiveNumber(
+          args.monthlyValue ?? args.estimatedMonthlyValue,
+          3000
+        );
+        const meetingTitle = asCleanString(args.meetingTitle, 140);
+        const summaryNote = asCleanString(args.opportunitySummary, 600);
+        const rawPhone = asCleanString(args.whatsappPhone, 24);
+        const rawEmail = asCleanString(args.email, 160);
+
+        const client: LinkedInClientItem = {
+          id: generateSafeId('cli'),
+          name: senderName,
+          company,
+          linkedinUrl: asSafeHttpUrl(args.linkedinUrl, 260) || 'https://www.linkedin.com',
+          whatsappPhone: PHONE_PATTERN.test(rawPhone) ? rawPhone : '',
+          email: EMAIL_PATTERN.test(rawEmail) ? rawEmail : '',
+          stage,
+          monthlyValue,
+          nextFollowUp,
+          notes: [
+            summaryNote || 'Triaged from LinkedIn inbox by CEO Agent (Nitya).',
+            meetingTitle ? `Proposed Meeting: ${meetingTitle}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+            .slice(0, 1000),
+          ownerId,
+        };
+
+        const activeProject = virtualProjects[0];
+        const rawTasks = Array.isArray(args.delegatedTasks) ? args.delegatedTasks : [];
+        const delegatedInputs =
+          rawTasks.length > 0
+            ? rawTasks.slice(0, 5)
+            : [
+                {
+                  title: meetingTitle
+                    ? `Prepare & host meeting: ${meetingTitle}`
+                    : `Follow up & book discovery call with ${senderName} (${company})`,
+                  assigneeName: 'sales',
+                  priority: 'high',
+                  dueDate: nextFollowUp,
+                  guidance: `Review LinkedIn inbox context (${summaryNote || 'warm reply'}) and send meeting invite + tailored deck.`,
+                },
+              ];
+
+        const tasks: DailyTaskItem[] = delegatedInputs.map((dt) => {
+          const obj = dt && typeof dt === 'object' ? (dt as Record<string, unknown>) : {};
+          const member = resolveTeamMember(virtualMembers, asCleanString(obj.assigneeName, 80));
+          const rawPrio = asCleanString(obj.priority, 20) as DailyTaskItem['priority'];
+          return {
+            id: generateSafeId('tsk'),
+            title: asCleanString(obj.title, 180) || `LinkedIn follow-up: ${senderName}`,
+            projectId: activeProject?.id || 'proj_linkedin_ops',
+            projectName: activeProject?.name || 'LinkedIn Opportunity Pipeline',
+            assigneeId: member?.userId || ownerId,
+            assigneeName: member?.fullName || 'Sales & Ops Team',
+            assigneePhone: member?.whatsappPhone || '+15550100000',
+            priority: validPriorities.has(rawPrio) ? rawPrio : 'high',
+            status: 'assigned',
+            dueDate: asSafeDate(obj.dueDate, 2),
+            workNotes: `Delegated by CEO Agent from LinkedIn inbox (${senderName} · ${company}).`,
+            guidance: asCleanString(obj.guidance, 1000) || undefined,
+            ownerId,
+          };
+        });
+
+        actions.push({
+          id: actionId,
+          toolName: 'triage_linkedin_inbox_lead',
+          summary: `Triage LinkedIn inbox lead "${senderName}" (${company})`,
+          details: `Added to CRM (${stage}) · ${tasks.length} delegated task(s) assigned`,
+          targetModule: 'clients',
+          payload: {
+            kind: 'triage_linkedin_inbox_lead',
+            client,
+            tasks,
+          },
+        });
+        break;
+      }
+
       default:
         warnings.push(`Unsupported tool call "${call.name}" ignored.`);
     }
@@ -977,7 +1461,8 @@ export function normalizeAndPlanAgentActions(
 
 /**
  * Detects when an admin likely requested a workspace mutation (creating a project,
- * assigning a task, adding a client/campaign/invite) yet the model returned zero tool calls.
+ * assigning a task, adding a client/campaign/invite, setting up an automation, or 30-day plan)
+ * yet the model returned zero tool calls.
  */
 export function detectUnrecordedActionIntent(prompt: string, plannedActionCount: number): boolean {
   if (plannedActionCount > 0) return false;
@@ -987,7 +1472,7 @@ export function detectUnrecordedActionIntent(prompt: string, plannedActionCount:
   if (clean.includes('without changing') || clean.includes('do not change') || clean.includes('audit')) {
     return false;
   }
-  return /\b(create|add|assign|launch|set up|setup|make a new|start a new|new project|onboard|generate.*invite|approve|delete|remove)\b/i.test(
+  return /\b(create|add|assign|launch|set up|setup|automate|automation|30.?day|make a new|start a new|new project|onboard|generate.*invite|approve|delete|remove|triage)\b/i.test(
     clean
   );
 }

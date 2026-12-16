@@ -659,5 +659,111 @@ export function createApiApp(): Express {
     }
   });
 
+  app.post('/api/ai/linkedin-triage', async (req, res) => {
+    try {
+      const { messageText, senderName, company, linkedinUrl, goal, workspaceContext } = req.body as {
+        messageText?: string;
+        senderName?: string;
+        company?: string;
+        linkedinUrl?: string;
+        goal?: string;
+        workspaceContext?: Record<string, unknown>;
+      };
+
+      const cleanMessage = String(messageText || '').trim();
+      if (cleanMessage.length < 8) {
+        return res.status(400).json({
+          error: 'Paste at least a short LinkedIn inbox message or outreach reply to analyze.',
+        });
+      }
+      if (cleanMessage.length > 5000) {
+        return res.status(400).json({
+          error: 'Message text is too long (maximum 5,000 characters).',
+        });
+      }
+
+      const client = createGeminiClient();
+      if (!client) {
+        return res.status(503).json({
+          error:
+            'GEMINI_API_KEY is not configured on this server. Add GEMINI_API_KEY in Vercel Environment Variables to enable CEO LinkedIn Triage.',
+        });
+      }
+
+      const safeContext = workspaceContext ? JSON.stringify(workspaceContext).slice(0, 6000) : '{}';
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      const response = await generateWithResilience(
+        client.ai,
+        {
+          contents: [
+            `Today's Date: ${todayIso}`,
+            `Workspace Roster & Pipeline Context:\n${safeContext}`,
+            `Sender Hint: ${String(senderName || 'Infer from message').slice(0, 120)}`,
+            `Company Hint: ${String(company || 'Infer from message').slice(0, 120)}`,
+            `LinkedIn URL: ${String(linkedinUrl || '').slice(0, 260)}`,
+            `Founder Goal: ${String(goal || 'Qualify opportunity, book a discovery meeting, and delegate prep work to agents/team').slice(0, 300)}`,
+            `LINKEDIN INBOX MESSAGE / THREAD:\n${cleanMessage}`,
+          ].join('\n\n'),
+          config: {
+            systemInstruction:
+              'You are Nitya (CEO) working with Kabir (CSO) and Ananya (CMO). Analyze the LinkedIn inbox message or outreach reply with top-tier B2B/D2C/Influencer business acumen. Extract sender/company if missing, score the commercial opportunity 0-100, draft a warm human non-spammy LinkedIn reply ready to send, suggest a concrete discovery meeting title & agenda, and return 2 to 3 crisp delegated tasks for the workspace team/agents.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                senderName: { type: Type.STRING },
+                company: { type: Type.STRING },
+                intentCategory: {
+                  type: Type.STRING,
+                  description: 'One of: hot_meeting, partnership_influencer, warm_nurture, support_other',
+                },
+                opportunityScore: { type: Type.NUMBER },
+                recommendedStage: {
+                  type: Type.STRING,
+                  description: 'One of: outreach, qualified, proposal, active_client, retainer',
+                },
+                estimatedMonthlyValue: { type: Type.NUMBER },
+                ceoSummary: { type: Type.STRING },
+                draftReply: { type: Type.STRING },
+                meetingTitle: { type: Type.STRING },
+                meetingAgenda: { type: Type.STRING },
+                suggestedNextFollowUp: { type: Type.STRING, description: 'YYYY-MM-DD' },
+                delegatedTasks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      assigneeRole: { type: Type.STRING },
+                      priority: { type: Type.STRING },
+                      dueDate: { type: Type.STRING },
+                      guidance: { type: Type.STRING },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        { useVertexAi: client.config.useVertexAi }
+      );
+
+      const raw = (response.text ?? '{}').trim();
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        return res.status(502).json({ error: 'Could not parse AI triage response. Please try again.' });
+      }
+
+      return res.json({ triage: parsed });
+    } catch (err: unknown) {
+      const info = extractReadableError(err);
+      console.error('AI LinkedIn Triage Error:', info.message);
+      return res.status(info.status).json({ error: info.message });
+    }
+  });
+
   return app;
 }

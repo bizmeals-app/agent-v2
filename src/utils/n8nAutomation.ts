@@ -9,6 +9,7 @@ import { generateSafeId } from './erpLogic';
 
 export const N8N_GITHUB_URL = 'https://github.com/n8n-io/n8n';
 export const N8N_DOCS_URL = 'https://docs.n8n.io/workflows/export-import/';
+export const MAKE_DOCS_URL = 'https://www.make.com/en/help/scenarios/blueprints';
 
 export const TRIGGER_META: Record<
   AutomationTriggerType,
@@ -210,6 +211,39 @@ export function createDefaultAutomationFlows(): AutomationFlow[] {
       ],
       runCount: 4,
       lastRunAt: '3 days ago',
+      createdAt: created,
+    },
+    {
+      id: 'auto_social_30day_publisher',
+      name: '30-Day Social Media Auto-Scheduler → Make.com / n8n',
+      description:
+        'When a Reel, carousel, or ad creative task is approved and completed, dispatch the caption, media URL, and schedule slot to Make.com or n8n to publish to Instagram, LinkedIn, or Buffer and log growth metrics in Google Sheets.',
+      trigger: 'task.completed',
+      conditionLabel: 'Social Media / Reels / Creative deliverable approved',
+      n8nWebhookUrl: '',
+      active: true,
+      steps: [
+        {
+          id: 'stp_sm1',
+          type: 'n8n_webhook',
+          label: 'Send Approved Post to Make.com / n8n',
+          configSummary: 'POST caption, creative proof link, brand & publish date to webhook',
+        },
+        {
+          id: 'stp_sm2',
+          type: 'google_sheets_row',
+          label: 'Log to 30-Day Content & Growth Tracker',
+          configSummary: 'Record post URL, campaign channel & weekly ROAS metrics',
+        },
+        {
+          id: 'stp_sm3',
+          type: 'whatsapp_followup',
+          label: 'Send Founder Go-Live Confirmation',
+          configSummary: 'Confirm published social post & engagement tracking link via WhatsApp',
+        },
+      ],
+      runCount: 11,
+      lastRunAt: 'Today, 11:05 AM',
       createdAt: created,
     },
   ];
@@ -419,6 +453,170 @@ export function buildN8nWorkflowJson(
     settings: { executionOrder: 'v1' },
     meta: {
       generatedBy: 'OpsPulse ERP n8n Studio',
+      sourceEvent: flow.trigger,
+    },
+  };
+}
+
+export interface MakeScenarioBlueprint {
+  name: string;
+  flow: Array<{
+    id: number;
+    module: string;
+    version: number;
+    parameters: Record<string, unknown>;
+    mapper: Record<string, unknown>;
+    metadata: {
+      designer: { x: number; y: number };
+      expect?: Array<{ name: string; type: string; label: string }>;
+    };
+  }>;
+  metadata: {
+    instant: boolean;
+    version: number;
+    scenario: {
+      roundtrips: number;
+      maxErrors: number;
+      autoCommit: boolean;
+      sequential: boolean;
+    };
+    designer: { orphans: unknown[] };
+    generatedBy: string;
+    sourceEvent: AutomationTriggerType;
+  };
+}
+
+/**
+ * Generates a Make.com (formerly Integromat) importable Scenario Blueprint JSON
+ * compatible with Make.com free tier ("More > Import Blueprint").
+ */
+export function buildMakeBlueprintJson(
+  flow: AutomationFlow,
+  appBaseUrl = 'https://your-opspulse-app.vercel.app'
+): MakeScenarioBlueprint {
+  const triggerMeta = TRIGGER_META[flow.trigger];
+  const modules: MakeScenarioBlueprint['flow'] = [
+    {
+      id: 1,
+      module: 'gateway:CustomWebHook',
+      version: 1,
+      parameters: {
+        hook: triggerMeta.webhookPath,
+        maxResults: 1,
+      },
+      mapper: {},
+      metadata: {
+        designer: { x: 0, y: 0 },
+      },
+    },
+  ];
+
+  const actionableSteps = flow.steps.filter((s) => s.type !== 'n8n_webhook');
+  const stepsToBuild =
+    actionableSteps.length > 0
+      ? actionableSteps
+      : [
+          {
+            id: 'mk_default',
+            type: 'google_sheets_row' as AutomationActionType,
+            label: 'Log OpsPulse Event',
+            configSummary: 'Store event data in Make.com',
+          },
+        ];
+
+  let moduleId = 2;
+  let xPos = 300;
+  for (const step of stepsToBuild) {
+    if (step.type === 'google_sheets_row') {
+      modules.push({
+        id: moduleId,
+        module: 'google-sheets:addRow',
+        version: 2,
+        parameters: {
+          mode: 'select',
+          includesHeaders: true,
+        },
+        mapper: {
+          values: {
+            '0': '{{1.event}}',
+            '1': '{{1.dispatchedAt}}',
+            '2': '{{1.payload.data.title}}{{1.payload.data.name}}',
+            '3': '{{1.payload.data.clientName}}{{1.payload.data.company}}',
+            '4': '{{1.payload.data.deliverableUrl}}',
+          },
+        },
+        metadata: { designer: { x: xPos, y: 0 } },
+      });
+    } else if (step.type === 'whatsapp_followup') {
+      modules.push({
+        id: moduleId,
+        module: 'http:ActionSendData',
+        version: 3,
+        parameters: { handleErrors: true },
+        mapper: {
+          url: 'https://graph.facebook.com/v20.0/YOUR_PHONE_NUMBER_ID/messages',
+          method: 'post',
+          headers: [
+            { name: 'Authorization', value: 'Bearer YOUR_WHATSAPP_CLOUD_TOKEN' },
+            { name: 'Content-Type', value: 'application/json' },
+          ],
+          bodyType: 'raw',
+          contentType: 'application/json',
+          data: '{"messaging_product":"whatsapp","to":"{{1.payload.data.assigneePhone}}","type":"text","text":{"body":"OpsPulse Update: {{1.payload.data.title}}"}}',
+        },
+        metadata: { designer: { x: xPos, y: 0 } },
+      });
+    } else if (step.type === 'slack_or_email_notify') {
+      modules.push({
+        id: moduleId,
+        module: 'google-email:ActionSendEmail',
+        version: 2,
+        parameters: {},
+        mapper: {
+          to: '{{1.payload.data.clientEmail}}',
+          subject: `[OpsPulse] ${step.label} — {{1.event}}`,
+          content: 'Automated update from OpsPulse ERP: {{1.payload.data.title}} {{1.payload.data.completionNotes}}',
+        },
+        metadata: { designer: { x: xPos, y: 0 } },
+      });
+    } else {
+      modules.push({
+        id: moduleId,
+        module: 'http:ActionSendData',
+        version: 3,
+        parameters: { handleErrors: true },
+        mapper: {
+          url: `${appBaseUrl.replace(/\/$/, '')}/api/n8n/incoming`,
+          method: 'post',
+          headers: [
+            { name: 'x-n8n-secret', value: 'YOUR_N8N_WEBHOOK_SECRET' },
+            { name: 'Content-Type', value: 'application/json' },
+          ],
+          bodyType: 'raw',
+          contentType: 'application/json',
+          data: '{"eventType":"create_task","title":"Follow up: {{1.payload.data.name}}","clientName":"{{1.payload.data.company}}","priority":"high","notes":"Triggered by Make.com scenario"}',
+        },
+        metadata: { designer: { x: xPos, y: 0 } },
+      });
+    }
+    moduleId += 1;
+    xPos += 300;
+  }
+
+  return {
+    name: `${flow.name} (Make.com Blueprint)`,
+    flow: modules,
+    metadata: {
+      instant: true,
+      version: 1,
+      scenario: {
+        roundtrips: 1,
+        maxErrors: 3,
+        autoCommit: true,
+        sequential: false,
+      },
+      designer: { orphans: [] },
+      generatedBy: 'OpsPulse ERP Make.com & n8n Studio',
       sourceEvent: flow.trigger,
     },
   };

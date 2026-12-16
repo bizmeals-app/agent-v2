@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   Webhook,
 } from 'lucide-react';
@@ -25,8 +26,10 @@ import { generateSafeId } from '../utils/erpLogic';
 import { getStaggerClass } from '../utils/motionHelpers';
 import {
   ACTION_META,
+  buildMakeBlueprintJson,
   buildN8nWorkflowJson,
   formatRunLogsToCsv,
+  MAKE_DOCS_URL,
   N8N_DOCS_URL,
   N8N_GITHUB_URL,
   TRIGGER_META,
@@ -42,6 +45,7 @@ interface AutomationsN8nViewProps {
   onDeleteFlow: (flowId: string) => void;
   onTestRunFlow: (flow: AutomationFlow) => Promise<void>;
   onApplyInboundEvent: (event: InboundN8nEvent) => Promise<void>;
+  onOpenAiPrompt?: () => void;
 }
 
 type StudioTab = 'builder' | 'export' | 'webhooks';
@@ -79,8 +83,10 @@ export function AutomationsN8nView({
   onDeleteFlow,
   onTestRunFlow,
   onApplyInboundEvent,
+  onOpenAiPrompt,
 }: AutomationsN8nViewProps) {
   const [activeTab, setActiveTab] = useState<StudioTab>('builder');
+  const [exportPlatform, setExportPlatform] = useState<'make' | 'n8n'>('make');
   const [selectedFlowId, setSelectedFlowId] = useState<string>(flows[0]?.id || '');
   const [showNewForm, setShowNewForm] = useState<boolean>(false);
 
@@ -333,9 +339,13 @@ export function AutomationsN8nView({
   const totalRuns = flows.reduce((sum, f) => sum + (f.runCount || 0), 0);
   const connectedWebhooks = flows.filter((f) => Boolean(f.n8nWebhookUrl.trim())).length;
 
-  const selectedBlueprintJson = activeFlow
+  const selectedN8nJson = activeFlow
     ? JSON.stringify(buildN8nWorkflowJson(activeFlow, appOrigin), null, 2)
     : '';
+  const selectedMakeJson = activeFlow
+    ? JSON.stringify(buildMakeBlueprintJson(activeFlow, appOrigin), null, 2)
+    : '';
+  const selectedBlueprintJson = exportPlatform === 'make' ? selectedMakeJson : selectedN8nJson;
 
   return (
     <div className="space-y-6">
@@ -343,12 +353,23 @@ export function AutomationsN8nView({
       <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">n8n Automation Studio</h2>
+            <h2 className="text-lg font-bold text-slate-900">Make.com &amp; n8n Automation Studio</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Build event-driven workflows, connect live n8n webhooks (self-hosted or n8n Cloud), and export import-ready n8n JSON blueprints.
+              Build event-driven marketing &amp; ERP pipelines, connect free Make.com or self-hosted n8n webhooks, or generate new flows from a single AI prompt.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenAiPrompt && (
+              <button
+                type="button"
+                onClick={onOpenAiPrompt}
+                data-testid="automation-ai-prompt-btn"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Build with AI Prompt
+              </button>
+            )}
             <a
               href={N8N_GITHUB_URL}
               target="_blank"
@@ -376,13 +397,13 @@ export function AutomationsN8nView({
         <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div
             role="tablist"
-            aria-label="n8n automation studio views"
+            aria-label="Make.com and n8n automation studio views"
             className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start overflow-x-auto max-w-full"
           >
             {(
               [
                 { id: 'builder', label: `Workflow Builder (${flows.length})` },
-                { id: 'export', label: 'n8n JSON & Setup' },
+                { id: 'export', label: 'Make.com & n8n Blueprints' },
                 { id: 'webhooks', label: `Webhooks & Logs (${runLogs.length})` },
               ] as const
             ).map((tab) => (
@@ -904,65 +925,138 @@ export function AutomationsN8nView({
         </div>
       )}
 
-      {/* TAB 2: n8n JSON EXPORT & SELF-HOST / CLOUD GUIDE */}
+      {/* TAB 2: MAKE.COM & n8n JSON BLUEPRINTS + FREE SETUP GUIDE */}
       {activeTab === 'export' && (
         <div key="tab-export" className="erp-view-enter grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Setup Steps */}
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-            <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-base font-semibold text-slate-900">
-                Connect Your n8n Instance in 3 Steps
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Works with both self-hosted open-source n8n (from GitHub) and n8n Cloud.
-              </p>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  {exportPlatform === 'make'
+                    ? 'Connect Free Make.com in 3 Steps'
+                    : 'Connect Free n8n in 3 Steps'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {exportPlatform === 'make'
+                    ? 'Make.com Free Tier includes 1,000 ops/month — zero server required.'
+                    : 'Run open-source n8n free locally on your laptop or VPS, or use n8n Cloud.'}
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
+                <button
+                  type="button"
+                  data-testid="blueprint-platform-make"
+                  onClick={() => setExportPlatform('make')}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                    exportPlatform === 'make'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Make.com
+                </button>
+                <button
+                  type="button"
+                  data-testid="blueprint-platform-n8n"
+                  onClick={() => setExportPlatform('n8n')}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                    exportPlatform === 'n8n'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  n8n
+                </button>
+              </div>
             </div>
 
-            <ol className="space-y-4 text-xs text-slate-700 leading-relaxed">
-              <li className="space-y-1.5">
-                <p className="font-semibold text-slate-900">
-                  01. Run n8n (Cloud or Self-Hosted)
-                </p>
-                <p className="text-slate-600">
-                  Use n8n Cloud or launch open-source n8n on your VPS/machine with one command:
-                </p>
-                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 text-slate-100 font-mono text-[11px] rounded-md">
-                  <span className="truncate">npx n8n</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopy('npx-n8n', 'npx n8n')}
-                    className="text-slate-300 hover:text-white shrink-0"
-                    aria-label="Copy npx n8n command"
-                  >
-                    {copiedKey === 'npx-n8n' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-              </li>
+            {exportPlatform === 'make' ? (
+              <ol className="space-y-4 text-xs text-slate-700 leading-relaxed">
+                <li className="space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    01. Create a Free Make.com Scenario
+                  </p>
+                  <p className="text-slate-600">
+                    Sign in at <strong>make.com</strong> (free plan), click <strong>Create a new scenario</strong>, click the bottom toolbar <span className="font-mono">•••</span> menu, and select <strong>Import Blueprint</strong>.
+                  </p>
+                </li>
+                <li className="space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    02. Upload the Make Blueprint JSON &amp; Copy Webhook URL
+                  </p>
+                  <p className="text-slate-600">
+                    Upload the <span className="font-mono">.json</span> downloaded from the right. Click the first <strong>Custom Webhook</strong> module → <strong>Create a webhook</strong> → copy its HTTPS URL and paste it in the <strong>Workflow Builder</strong> tab.
+                  </p>
+                </li>
+                <li className="space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    03. Wire Social Auto-Publishing &amp; Safe LinkedIn Inbox Sync
+                  </p>
+                  <p className="text-slate-600">
+                    For <strong>30-Day Social Media</strong>: connect Instagram Business, LinkedIn Pages, Google Sheets, and WhatsApp modules after the webhook. For <strong>LinkedIn Inbox Auto-Capture</strong> (zero ban risk): add a Gmail Watch Emails module filtering LinkedIn message notifications and HTTP POST to <span className="font-mono">/api/n8n/incoming</span>.
+                  </p>
+                </li>
+              </ol>
+            ) : (
+              <ol className="space-y-4 text-xs text-slate-700 leading-relaxed">
+                <li className="space-y-1.5">
+                  <p className="font-semibold text-slate-900">
+                    01. Run Free Open-Source n8n (Laptop / VPS / Cloud)
+                  </p>
+                  <p className="text-slate-600">
+                    Launch open-source n8n on your laptop or server with one command (or use n8n Cloud):
+                  </p>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 text-slate-100 font-mono text-[11px] rounded-md">
+                    <span className="truncate">npx n8n</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy('npx-n8n', 'npx n8n')}
+                      className="text-slate-300 hover:text-white shrink-0"
+                      aria-label="Copy npx n8n command"
+                    >
+                      {copiedKey === 'npx-n8n' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </li>
 
-              <li className="space-y-1">
-                <p className="font-semibold text-slate-900">
-                  02. Import the Blueprint JSON on the Right
-                </p>
-                <p className="text-slate-600">
-                  In your n8n canvas, open the workflow menu and click <strong>Import from File</strong> (or press <span className="font-mono">Ctrl+V</span> with copied JSON). All Webhook, IF filter, WhatsApp HTTP, Google Sheets, and Email nodes wire up automatically.
-                </p>
-              </li>
+                <li className="space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    02. Import the n8n Blueprint JSON on the Right
+                  </p>
+                  <p className="text-slate-600">
+                    In your n8n canvas, click <strong>Import from File</strong> (or press <span className="font-mono">Ctrl+V</span> with copied JSON). Webhook, IF condition, Social/WhatsApp HTTP, Google Sheets, and Email nodes wire automatically.
+                  </p>
+                </li>
 
-              <li className="space-y-1">
-                <p className="font-semibold text-slate-900">
-                  03. Paste the n8n Webhook URL Back Here
-                </p>
-                <p className="text-slate-600">
-                  Activate your n8n workflow, copy its HTTPS Production Webhook URL, and save it in the <strong>Workflow Builder</strong> tab. Every matching ERP event fires live automatically.
-                </p>
-              </li>
-            </ol>
+                <li className="space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    03. Paste the n8n Production Webhook URL Back Here
+                  </p>
+                  <p className="text-slate-600">
+                    Activate the workflow, copy its HTTPS Production Webhook URL, and save it in the <strong>Workflow Builder</strong> tab. Every 30-day social plan, task, or client event fires automatically.
+                  </p>
+                </li>
+              </ol>
+            )}
 
             <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-3 text-xs">
+              <a
+                href={MAKE_DOCS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-blue-700 hover:text-blue-900"
+              >
+                Make.com Blueprint Guide
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
               <a
                 href={N8N_GITHUB_URL}
                 target="_blank"
@@ -981,7 +1075,7 @@ export function AutomationsN8nView({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-blue-700 hover:text-blue-900"
               >
-                n8n Import Documentation
+                n8n Import Docs
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
@@ -992,7 +1086,7 @@ export function AutomationsN8nView({
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
               <div className="min-w-0 flex-1">
                 <label htmlFor="export-flow-select" className="block text-xs font-medium text-slate-600 mb-1">
-                  Select Automation Blueprint
+                  Select Automation Blueprint ({exportPlatform === 'make' ? 'Make.com Scenario JSON' : 'n8n Workflow JSON'})
                 </label>
                 <select
                   id="export-flow-select"
@@ -1012,10 +1106,10 @@ export function AutomationsN8nView({
                 <div className="flex items-center gap-2 shrink-0 self-end">
                   <button
                     type="button"
-                    onClick={() => void handleCopy('n8n-json', selectedBlueprintJson)}
+                    onClick={() => void handleCopy('blueprint-json', selectedBlueprintJson)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
                   >
-                    {copiedKey === 'n8n-json' ? (
+                    {copiedKey === 'blueprint-json' ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-700" />
                         Copied JSON
@@ -1023,7 +1117,7 @@ export function AutomationsN8nView({
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        Copy n8n JSON
+                        Copy {exportPlatform === 'make' ? 'Make' : 'n8n'} JSON
                       </>
                     )}
                   </button>
@@ -1031,8 +1125,12 @@ export function AutomationsN8nView({
                     type="button"
                     onClick={() =>
                       downloadJsonFile(
-                        `${activeFlow.id}-n8n-workflow.json`,
-                        buildN8nWorkflowJson(activeFlow, appOrigin)
+                        exportPlatform === 'make'
+                          ? `${activeFlow.id}-make-blueprint.json`
+                          : `${activeFlow.id}-n8n-workflow.json`,
+                        exportPlatform === 'make'
+                          ? buildMakeBlueprintJson(activeFlow, appOrigin)
+                          : buildN8nWorkflowJson(activeFlow, appOrigin)
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
@@ -1045,12 +1143,15 @@ export function AutomationsN8nView({
             </div>
 
             {selectedBlueprintJson ? (
-              <pre className="p-4 bg-slate-950 text-slate-100 text-[11px] font-mono leading-relaxed rounded-lg overflow-x-auto max-h-[460px]">
+              <pre
+                data-testid="blueprint-json-preview"
+                className="p-4 bg-slate-950 text-slate-100 text-[11px] font-mono leading-relaxed rounded-lg overflow-x-auto max-h-[460px]"
+              >
                 {selectedBlueprintJson}
               </pre>
             ) : (
               <p className="text-xs text-slate-500 py-8 text-center">
-                Create an automation flow first to generate an n8n workflow blueprint.
+                Create an automation flow first to generate an importable blueprint.
               </p>
             )}
           </div>

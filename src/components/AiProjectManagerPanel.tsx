@@ -162,38 +162,38 @@ const MODULE_CONTEXT_PROMPTS: Partial<Record<AdminModule, Array<{ label: string;
   ],
   automations: [
     {
-      label: 'Audit Automation Gaps',
+      label: 'Build Make/n8n Social Auto-Publisher',
       prompt:
-        'Review my active ERP projects, tasks, and client pipeline and suggest the top 3 n8n automation workflows that will save BizMeals the most daily manual effort.',
+        'Create an active Make.com and n8n automation flow called "30-Day Reels & Social Auto-Publisher" triggered when a task is completed to push approved creatives to Instagram, LinkedIn, Google Sheets, and WhatsApp.',
     },
     {
-      label: 'CTO GitHub & DB Checklist',
+      label: 'LinkedIn Inbox Relay Flow',
       prompt:
-        'As CTO, create a focused technical checklist task for our BizMeals database schema & GitHub PR workflow without modifying unrelated projects.',
+        'Create an active automation flow called "LinkedIn Inbox Lead Instant Follow-Up" triggered when a client is added to dispatch WhatsApp alerts, log CRM rows in Google Sheets, and notify Kabir & Nitya.',
     },
   ],
 };
 
 const BLUEPRINT_PROMPTS: Array<{ label: string; prompt: string }> = [
   {
-    label: 'Nitya: Coordinate Full Executive Board',
+    label: 'Launch 30-Day Social + Reels + Influencer Plan',
     prompt:
-      'Hi Nitya! Act as my personal CEO coordinator for BizMeals. Review our current projects, tasks, clients, and SOPs, then give me a warm, clear update from Arjun (CTO), Meera (COO), Kabir (CSO), and Ananya (CMO) on what we should tackle first today.',
+      'Launch a complete 30-day social media & marketing execution plan for our D2C growth brand across Instagram Reels, LinkedIn, Meta Ads, micro-influencers, and WhatsApp with budget 6000. Create the project with 4 weekly milestones, 6 SOPs, scheduled team tasks, campaign tracker, and a Make.com / n8n auto-publisher automation.',
   },
   {
-    label: 'CTO: BizMeals App, GitHub & DB Plan',
+    label: 'Build Make.com / n8n Automation Flow',
     prompt:
-      'Create a technical sub-project or add clear engineering tasks for BizMeals covering Firestore/SQL database schema, GitHub repository PR rules, and automated n8n order alerts.',
+      'Create a new Make.com & n8n automation flow triggered on task.completed that automatically publishes approved Reels & social posts, logs analytics in Google Sheets, and sends a WhatsApp summary to the founder.',
   },
   {
-    label: 'COO: Assign Kitchen & Delivery Tasks',
+    label: 'CEO: Triage LinkedIn Lead & Delegate Tasks',
     prompt:
-      'Assign 2 practical BizMeals operations tasks (morning hygiene audit + 11:45 AM corporate delivery route test) to our team with warm, clear step-by-step guidance.',
+      'Hi Nitya! Triage a warm LinkedIn inbox inquiry from Rohan Kapoor at VedaGlow D2C ($5,500/mo retainer interest in 30-day Reels + Meta Ads + influencers). Add him to LinkedIn CRM as qualified, propose a discovery meeting, and delegate follow-up tasks to our team.',
   },
   {
-    label: 'CSO + CMO: Corporate Tasting Campaign',
+    label: 'CMO: 1950–2030 Full-Spectrum Growth Audit',
     prompt:
-      'Launch a new active LinkedIn marketing campaign called "BizMeals Executive Lunch Tasting Week" with budget 2000 and add 1 qualified corporate HR prospect to LinkedIn CRM.',
+      'As Ananya (CMO · 1950–2030 Mastery), give me a crisp omnichannel growth blueprint combining timeless positioning, Meta & Google Ads ROAS structure, influencer UGC seeding, WhatsApp commerce, and 2027–2030 ChatGPT/Gemini AEO visibility without changing records.',
   },
 ];
 
@@ -725,26 +725,26 @@ export function AiProjectManagerPanel({
                 Talk naturally with {activeAgent.name} ({activeAgent.roleTitle})
               </h4>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Explain any BizMeals project, sub-project, SOP, coding/database architecture plan, sales follow-up, or team task in everyday words. {activeAgent.name} will guide you warmly, coordinate the rest of your C-Suite agents, and record everything straight into the ERP.
+                Ask for a 30-day social media &amp; influencer plan, paste a LinkedIn inbox inquiry for CEO triage &amp; meeting delegation, build a Make.com/n8n automation from a prompt, or request 1950–2030 growth strategy across Startup, MSME, SMB, D2C, and Enterprise channels.
               </p>
               <div className="pt-1 grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-slate-600">
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-md">
-                  Nitya · CEO Coord
+                  Nitya · CEO &amp; LinkedIn
                 </div>
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-md">
-                  Arjun · CTO &amp; DB
+                  Ananya · CMO 1950–2030
                 </div>
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-md">
-                  Meera · COO &amp; SOPs
+                  Kabir · Sales &amp; Outreach
                 </div>
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-md">
-                  Kabir · CSO &amp; Sales
+                  Meera · 30-Day PM &amp; SOPs
                 </div>
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-md">
-                  Ananya · CMO Brand
+                  Dev · Make.com &amp; n8n
                 </div>
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-md">
-                  Dev · ERP Builder
+                  Arjun · CTO &amp; MarTech
                 </div>
               </div>
             </div>

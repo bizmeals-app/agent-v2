@@ -11,17 +11,28 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CurrencyCode, LinkedInClientItem, MarketingCampaignItem } from '../types';
+import {
+  CurrencyCode,
+  DailyTaskItem,
+  LinkedInClientItem,
+  MarketingCampaignItem,
+  ProjectItem,
+  TeamMemberItem,
+} from '../types';
 import { buildWhatsAppUrl, formatCurrency, generateSafeId } from '../utils/erpLogic';
 import { buildFilterTransitionKey, getStaggerClass } from '../utils/motionHelpers';
 import { WorkspaceLaunchTarget } from './GoogleWorkspaceSuiteView';
+import { LinkedInInboxCopilot } from './LinkedInInboxCopilot';
 
 interface ClientsMarketingViewProps {
   clients: LinkedInClientItem[];
   campaigns: MarketingCampaignItem[];
+  projects?: ProjectItem[];
+  teamMembers?: TeamMemberItem[];
   ownerId: string;
   currencyCode?: CurrencyCode;
   onCreateClient: (client: LinkedInClientItem) => Promise<void>;
+  onCreateTask?: (task: DailyTaskItem) => Promise<void>;
   onUpdateClientStage: (clientId: string, stage: LinkedInClientItem['stage']) => Promise<void>;
   onUpdateClient?: (
     clientId: string,
@@ -72,9 +83,12 @@ const CHANNEL_LABELS: Record<MarketingCampaignItem['channel'], string> = {
 export function ClientsMarketingView({
   clients,
   campaigns,
+  projects = [],
+  teamMembers = [],
   ownerId,
   currencyCode = 'USD',
   onCreateClient,
+  onCreateTask,
   onUpdateClientStage,
   onUpdateClient,
   onDeleteClient,
@@ -84,7 +98,7 @@ export function ClientsMarketingView({
   onDeleteCampaign,
   onOpenGoogleWorkspace,
 }: ClientsMarketingViewProps) {
-  const [subTab, setSubTab] = useState<'clients' | 'campaigns'>('clients');
+  const [subTab, setSubTab] = useState<'clients' | 'inbox' | 'campaigns'>('clients');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -223,14 +237,14 @@ export function ClientsMarketingView({
     <div className="space-y-6">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start">
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start overflow-x-auto max-w-full">
           <button
             type="button"
             onClick={() => {
               setSubTab('clients');
               setShowAddForm(false);
             }}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'clients'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -240,11 +254,26 @@ export function ClientsMarketingView({
           </button>
           <button
             type="button"
+            data-testid="tab-linkedin-inbox-copilot"
+            onClick={() => {
+              setSubTab('inbox');
+              setShowAddForm(false);
+            }}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'inbox'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            LinkedIn Inbox Copilot
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setSubTab('campaigns');
               setShowAddForm(false);
             }}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'campaigns'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -260,14 +289,16 @@ export function ClientsMarketingView({
             <span aria-hidden="true">·</span> Total Pipeline:{' '}
             <strong className="text-slate-900">{formatCurrency(totalPipeline, currencyCode)}/mo</strong>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            {subTab === 'clients' ? 'Add LinkedIn Client' : 'Launch Campaign'}
-          </button>
+          {subTab !== 'inbox' && (
+            <button
+              type="button"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              {subTab === 'clients' ? 'Add LinkedIn Client' : 'Launch Campaign'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -711,6 +742,23 @@ export function ClientsMarketingView({
             </div>
           )}
         </section>
+      ) : subTab === 'inbox' ? (
+        <LinkedInInboxCopilot
+          key="tab-inbox"
+          ownerId={ownerId}
+          currencyCode={currencyCode}
+          clients={clients}
+          projects={projects}
+          teamMembers={teamMembers}
+          onCreateClient={onCreateClient}
+          onCreateTask={
+            onCreateTask ||
+            (async () => {
+              /* noop fallback if task callback omitted */
+            })
+          }
+          onOpenGoogleWorkspace={onOpenGoogleWorkspace}
+        />
       ) : (
         <section
           key="tab-campaigns"

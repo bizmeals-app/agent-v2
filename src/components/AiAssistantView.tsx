@@ -192,7 +192,7 @@ export function AiAssistantView({
 
   const tabItems: Array<{ id: AiTabMode; label: string }> = [
     { id: 'agent', label: 'Nitya & Executive AI Board' },
-    { id: 'playbooks', label: `Agent SOP Vault & BizMeals (${agent.executiveTeam.docs.length})` },
+    { id: 'playbooks', label: `Executive Playbooks & SOPs (${agent.executiveTeam.docs.length})` },
     { id: 'advisor', label: 'Daily Advisor' },
     { id: 'whatsapp', label: 'WhatsApp Drafter' },
     { id: 'sop', label: 'SOP Builder' },
@@ -208,7 +208,7 @@ export function AiAssistantView({
             {settings.businessName} Executive AI Command Center
           </h2>
           <p className="text-xs text-slate-500">
-            Talk naturally with Nitya (CEO Coordinator), manage your C-Suite AI Board (CTO, COO, CSO, CMO &amp; Systems Builder), upload SOP playbooks, and launch BizMeals projects directly.
+            Talk naturally with Nitya (CEO Coordinator) &amp; your C-Suite AI Board equipped with 1950–2030 full-spectrum marketing mastery, LinkedIn inbox triage, 30-day social media execution, and prompt-to-Make.com/n8n automations.
           </p>
         </div>
 
